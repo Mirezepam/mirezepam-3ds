@@ -856,7 +856,7 @@ class Sesion:
                 continue
             r = self._r_top
             pos = (-32768, 0)
-            if r is not None and self.estado["abajo"] != "solo":
+            if r is not None and self.estado["abajo"] != "solo" and not getattr(self.args, "sin_cursor", False):
                 x, y = self._pos_en(pos_cursor(), r, (self.ancho_top, 240))
                 if -40 < x < self.ancho_top and -40 < y < 240:
                     pos = (x, y)

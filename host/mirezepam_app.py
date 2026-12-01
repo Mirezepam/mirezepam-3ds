@@ -32,7 +32,7 @@ import textos_pc
 import tunel
 import upnp
 
-VERSION = "0.5"
+VERSION = "0.6"
 
 # ---------------------------------------------------------------- estilo ----
 BLANCO, AZUL, AZUL_OSC, MARINO = "#ffffff", "#1e5aa8", "#123d78", "#0b2a57"
