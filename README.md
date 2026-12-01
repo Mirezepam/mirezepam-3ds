@@ -68,7 +68,7 @@ Everything is on the **[latest release page](https://github.com/Mirezepam/mireze
 
 | File | Where it goes | Direct link |
 |---|---|---|
-| **`Mirezepam.exe`** | Your Windows PC. This is the **server**; no Python or installer needed. | [Mirezepam.exe](https://github.com/Mirezepam/mirezepam-3ds/releases/latest/download/Mirezepam.exe) |
+| **`MirezepamSetup.exe`** | Your Windows PC. The installer for the PC app, which is the **server**. | [MirezepamSetup.exe](https://github.com/Mirezepam/mirezepam-3ds/releases/latest/download/MirezepamSetup.exe) |
 | **`mirezepam.cia`** | Your 3DS. Install it with FBI and it shows up on the HOME Menu. **Recommended.** | [mirezepam.cia](https://github.com/Mirezepam/mirezepam-3ds/releases/latest/download/mirezepam.cia) |
 | `mirezepam.3dsx` | Your 3DS, if you prefer the Homebrew Launcher. | [mirezepam.3dsx](https://github.com/Mirezepam/mirezepam-3ds/releases/latest/download/mirezepam.3dsx) |
 
@@ -84,13 +84,20 @@ Everything is on the **[latest release page](https://github.com/Mirezepam/mireze
 
 ### On the PC
 
-1. Download **`Mirezepam.exe`** and put it anywhere, for example in your Documents folder.
-2. Double-click it.
-   - If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. The app isn't code-signed; this warning is normal for small open-source apps.
-3. When the **Windows Firewall** asks, allow it on **private networks**. Without this, the 3DS can't find your PC.
-4. A blue and white window opens, and the server **turns on by itself**. Under **KEY FOR THE 3DS** you'll see a key like `k7qm-2xpd-9hwa`. Keep this window open, or let it sit in the system tray.
+1. Download **`MirezepamSetup.exe`** and double-click it.
+   - If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. The installer isn't code-signed; this warning is normal for small open-source apps.
+2. Choose your options:
+   - **Install folder:** by default `%LOCALAPPDATA%\Programs\Mirezepam`. No admin rights are needed.
+   - **Create a desktop shortcut:** on by default; turn it off if you don't want one.
+   - **Start with Windows (in the tray):** keeps the server ready all the time.
+   - **Open Mirezepam when done.**
+3. Click **Install**. Mirezepam is now in the **Start menu**, and on your desktop if you chose the shortcut.
+4. The first time the app opens, the **Windows Firewall** asks for permission: allow it on **private networks**. Without this, the 3DS can't find your PC.
+5. A blue and white window opens, and the server **turns on by itself**. Under **KEY FOR THE 3DS** you'll see a key like `k7qm-2xpd-9hwa`. Keep the window open, or let it sit in the system tray.
 
-> **Tip:** in **DIRECTIONS (SETTINGS)**, turn on **Start with Windows** so the server is always ready.
+> **Updating:** run the new `MirezepamSetup.exe`. It closes the running app, replaces it, and keeps your key and settings, so your 3DS doesn't need to type the key again.
+>
+> **Uninstalling:** go to *Windows Settings → Apps → Installed apps → Mirezepam → Uninstall*. Your key and settings stay in `%APPDATA%\Mirezepam`; delete that folder to remove them too.
 
 ### On the 3DS (CIA, recommended)
 
@@ -251,9 +258,9 @@ Install **[ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)** on the PC 
 </details>
 
 <details>
-<summary><b>My antivirus flags Mirezepam.exe</b></summary>
+<summary><b>My antivirus flags the installer or Mirezepam.exe</b></summary>
 
-The PC app is a Python program packed with PyInstaller, which some antivirus tools flag by mistake. You can read the full source in [`host/`](host) and build the exe yourself with `host\hacer_exe.bat`.
+The PC app and its installer are Python programs packed with PyInstaller, which some antivirus tools flag by mistake. You can read the full source in [`host/`](host) and build both yourself with `host\hacer_instalador.bat`.
 </details>
 
 <details>
@@ -279,7 +286,7 @@ Tested end to end in the **Azahar** emulator and with a test client on Windows; 
 - **3DS app:**
   1. Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with 3DS support, then run `pacman -S 3ds-libjpeg-turbo`.
   2. Run `powershell -File cliente3ds\hacer_cia.ps1`. It builds both the `.3dsx` and the `.cia`; packaging the `.cia` needs `makerom` and `bannertool`.
-- **PC app:** run `host\hacer_exe.bat` to build `dist\Mirezepam.exe` with Python 3 and PyInstaller. You can also run the server directly with `python host\mirezepam_host.py`.
+- **PC app:** run `host\hacer_instalador.bat` to build `dist\Mirezepam.exe` and the installer `dist\MirezepamSetup.exe` with Python 3 and PyInstaller. You can also run the server directly with `python host\mirezepam_host.py`.
 - **Artwork:** run `python herramientas\generar_marca.py capturas` to regenerate everything in `docs/img`.
 
 Folder and code names are in Spanish (`cliente3ds` = 3DS client, `host` = PC server, `herramientas` = tools); the app itself speaks English, Spanish and Japanese.

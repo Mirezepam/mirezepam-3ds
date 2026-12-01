@@ -100,7 +100,7 @@ X(T_PASO2,          "Type the key shown on the PC", "Escribe la clave que muestr
 X(T_PASO3,          "Saved in My PCs",      "Queda guardado en Mis PC", "マイPCに保存")
 X(T_UNA_VEZ,        "You type it only once. Then Mirezepam connects by itself.", "Solo la escribes esta vez. Después Mirezepam se conecta sola.", "入力は一度だけ。次からは自動で接続します")
 X(T_KB_CLAVE,       "Key (shown in Mirezepam on the PC)", "Clave (la muestra Mirezepam en el PC)", "キー（PCのMirezepamに表示）")
-X(T_KB_IP,          "PC IP (e.g. 192.168.1.5)", "IP del PC (ej. 192.168.1.5)", "PCのIP（例 192.168.1.5）")
+X(T_KB_IP,          "PC IP (e.g. 192.168.1.20)", "IP del PC (ej. 192.168.1.20)", "PCのIP（例 192.168.1.20）")
 X(T_KB_DIR,         "PC public IP or relay server", "IP pública del PC o servidor relay", "PCのグローバルIPか中継サーバー")
 X(T_KB_SALA,        "Room (empty if it's the PC's IP)", "Sala (vacía si es la IP del PC)", "ルーム（PCのIPなら空欄）")
 X(T_KB_NOMBRE,      "Name for this PC",     "Nombre para este PC",  "このPCの名前")
