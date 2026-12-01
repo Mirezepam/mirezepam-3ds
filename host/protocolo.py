@@ -29,6 +29,7 @@ M_HELLO_H = 0x01
 M_FRAME = 0x02
 M_ESTADO = 0x03     # texto corto para la barra de estado del panel
 M_CURSOR = 0x04     # posicion del puntero en la pantalla de arriba (la 3DS lo dibuja)
+M_ATAJOS = 0x05     # nombres de los atajos del usuario: [n] n x [largo][utf-8]
 # 3DS -> host
 M_HELLO_C = 0x81
 M_ACK = 0x82
@@ -37,6 +38,7 @@ M_TEXTO = 0x84
 M_CMD = 0x85
 M_RATON = 0x86      # movimiento relativo + rueda + botones (trackpad del panel)
 M_COMBO = 0x87      # n teclas virtuales: se pulsan en orden y se sueltan al reves
+M_ATAJO = 0x89      # la 3DS pulso el atajo [indice]
 M_CONFIG = 0x88     # ajustes de la 3DS: ancho de arriba (400/800), idioma, calidad, fps, zoom, flags
 CFG_AUTO, CFG_MANDO, CFG_NINTENDO, CFG_GATILLOS = 1, 2, 4, 8
 CFG_CURSOR = 64              # la 3DS dibuja el cursor ella misma (M_CURSOR)

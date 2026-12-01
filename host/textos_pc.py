@@ -79,6 +79,28 @@ T = {
     "red": ("Network", "Red e internet", "ネットワーク"),
     "seguridad": ("Security", "Seguridad", "セキュリティ"),
     "acerca": ("About", "Acerca de", "情報"),
+    "mapeo": ("Mapping", "Mapeo", "割り当て"),
+    "atajos": ("Shortcuts", "Atajos", "ショートカット"),
+    "mapeo_tit": ("BUTTON MAPPING · GAMEPAD MODE", "MAPEO DE BOTONES · MODO MANDO", "ボタン割り当て・パッドモード"),
+    "mapeo_nota": ("L / R are the triggers LT / RT; hold ↓ + L / R for LB / RB. Circle Pad = left stick. "
+                   "C-Stick or the touch screen in Stick mode = right stick.",
+                   "L / R son los gatillos LT / RT; mantén ↓ + L / R para LB / RB. Circle Pad = stick izquierdo. "
+                   "C-Stick o la pantalla táctil en modo Stick = stick derecho.",
+                   "L/RはLT/RT、↓を押しながらL/RでLB/RB。スライドパッド＝左スティック。"
+                   "Cスティックまたはタッチ（スティックモード）＝右スティック。"),
+    "mapeo_reset": ("Reset mapping", "Restablecer mapeo", "割り当てを初期化"),
+    "mapeo_ninguno": ("none", "nada", "なし"),
+    "mapeo_toque": ("tap", "toque", "タップ"),
+    "atajos_tit": ("MY SHORTCUTS · ON THE 3DS: MORE › ★ MINE", "MIS ATAJOS · EN LA 3DS: MÁS › ★ MÍOS",
+                   "マイショートカット・3DS：その他 › ★マイ"),
+    "atajos_nota": ("Give it a name and the keys joined with +, for example ctrl+shift+t · win+d · alt+tab · f11 · volup. "
+                    "They show up on the 3DS as soon as you save.",
+                    "Ponle un nombre y las teclas unidas con +, por ejemplo ctrl+shift+t · win+d · alt+tab · f11 · volup. "
+                    "Aparecen en la 3DS en cuanto guardas.",
+                    "名前と、+でつないだキーを入力（例 ctrl+shift+t · win+d · alt+tab · f11 · volup）。保存するとすぐ3DSに表示されます。"),
+    "atajo_nombre": ("Name", "Nombre", "名前"),
+    "atajo_teclas": ("Keys", "Teclas", "キー"),
+    "atajos_reset": ("Default shortcuts", "Atajos de fábrica", "初期ショートカット"),
     "idioma_tit": ("LANGUAGE · IDIOMA · 言語", "IDIOMA · LANGUAGE · 言語", "言語 · LANGUAGE · IDIOMA"),
     "automatico_idioma": ("Automatic", "Automático", "自動"),
     "idioma_nota": ("Automatic uses the Windows language: now {i}. Other languages: English.",

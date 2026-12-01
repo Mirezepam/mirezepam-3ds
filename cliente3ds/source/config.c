@@ -21,7 +21,7 @@ void config_ajustes_defecto(Config *c)
 	c->zoom = 0;
 	c->mando = 0;
 	c->ab_nintendo = 0;
-	c->lr_gatillos = 0;
+	c->lr_gatillos = 1;          // L/R = LT/RT; abajo + L/R = LB/RB (los juegos piden mas los gatillos)
 	c->sensibilidad = 3;
 	c->puerto_lan = 47900;
 	c->reintentos = 5;

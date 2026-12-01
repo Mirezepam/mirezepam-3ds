@@ -3,6 +3,7 @@
 #include <3ds.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 #include "panel.h"
@@ -10,7 +11,7 @@
 #include "ui.h"
 
 // ----------------------------------------------------------- botones ----
-enum { T_COMBO, T_RATON, T_ACCION, T_PAGINA };
+enum { T_COMBO, T_RATON, T_ACCION, T_PAGINA, T_LOCAL, T_ATAJO };   // T_LOCAL: lo resuelve el panel
 enum { E_BLANCO, E_AZUL, E_ROJO };      // estilo de la pastilla
 
 typedef struct {
@@ -30,6 +31,8 @@ typedef struct {
 #define I_CLIC_DER -2
 #define I_ZOOM_MAS -3
 #define I_ZOOM_MENOS -4
+#define I_MODO_PAD -5          // selector Trackpad | Stick
+#define I_ATAJO -6             // boton de atajo del usuario (v[0] = indice)
 
 // Medidas pensadas para que todas las etiquetas quepan en ingles, espanol y japones
 // (el texto mas largo mide 91 px). Cada boton deja 2 px abajo para su sombra.
@@ -48,6 +51,7 @@ static const Boton pag0[] = {
 	{ 272, 114, 46, 30, I_ZOOM_MAS,   T_ACCION, 0, { CMD(CMD_ZOOM_MAS) }, E_AZUL },
 	{ 272, 144, 46, 30, I_ZOOM_MENOS, T_ACCION, 0, { CMD(CMD_ZOOM_MENOS) }, E_AZUL },
 	{ 272, 174, 46, 30, T_P_ESC,      T_COMBO, 1, { 0x1B }, E_BLANCO },
+	{  36,  57, 200, 24, I_MODO_PAD,   T_LOCAL, 0, { 0 }, E_BLANCO },   // encima del trackpad
 };
 
 // Paginas 1 y 2: cuadricula de 3 columnas de 106 px
@@ -72,7 +76,7 @@ static const Boton pag1[] = {
 	{ CEL(0, 5, 31), T_P_PLAY,       T_COMBO, 1, { 0xB3 }, E_BLANCO },
 	{ CEL(1, 5, 31), T_P_TAREAS,     T_COMBO, 3, { VK_CTRL, VK_SHIFT, 0x1B }, E_BLANCO },
 	{ CEL(2, 5, 31), T_P_ESCRITORIO, T_COMBO, 2, { 0x5B, 'D' }, E_BLANCO },
-	{ CEL(0, 6, 31), T_P_CAPTURA,    T_COMBO, 3, { 0x5B, VK_SHIFT, 'S' }, E_BLANCO },
+	{ CEL(0, 6, 31), T_P_MIOS,       T_PAGINA, 0, { 3 }, E_AZUL },
 	{ CEL(1, 6, 31), T_P_AJUSTES,    T_PAGINA, 0, { 2 }, E_AZUL },
 	{ CEL(2, 6, 31), T_P_VOLVER,     T_PAGINA, 0, { 0 }, E_AZUL },
 };
@@ -96,10 +100,25 @@ static const Boton pag2[] = {
 	{ CEL(2, 4, 36), T_P_VOLVER,      T_PAGINA, 0, { 1 }, E_AZUL },
 };
 
-static const Boton *paginas[3] = { pag0, pag1, pag2 };
-static const int n_botones[3] = {
-	sizeof(pag0) / sizeof(Boton), sizeof(pag1) / sizeof(Boton), sizeof(pag2) / sizeof(Boton)
+// Pagina 3: los atajos del usuario (se crean en la app del PC)
+#define ATJ(i) 2 + ((i) % 2) * 159, 20 + ((i) / 2) * 42, 157, 42, I_ATAJO, T_ATAJO, 0, { (i) }, E_BLANCO
+static const Boton pag3[] = {
+	{ ATJ(0) }, { ATJ(1) }, { ATJ(2) }, { ATJ(3) }, { ATJ(4) }, { ATJ(5) }, { ATJ(6) }, { ATJ(7) },
+	{ 214, 196, 104, 40, T_P_VOLVER, T_PAGINA, 0, { 1 }, E_AZUL },
 };
+
+static const Boton *paginas[4] = { pag0, pag1, pag2, pag3 };
+static const int n_botones[4] = {
+	sizeof(pag0) / sizeof(Boton), sizeof(pag1) / sizeof(Boton), sizeof(pag2) / sizeof(Boton),
+	sizeof(pag3) / sizeof(Boton)
+};
+
+static char atajos[8][16];
+static int n_atajos;
+static bool modo_stick;                 // la zona del trackpad es el joystick derecho
+static int stick_x, stick_y;
+static int stick_ox, stick_oy;          // donde se apoyo el dedo (centro del joystick)
+#define STICK_RADIO 40
 
 // zonas de la pagina 0
 #define PAD_X 2
@@ -137,9 +156,11 @@ static bool arrastrando;
 static u8 botones;              // estado de botones del raton enviado al PC
 static int rueda_pend;
 
-void panel_iniciar(int sensibilidad)
+void panel_iniciar(int sensibilidad, bool stick)
 {
 	pagina = 0;
+	modo_stick = stick;
+	stick_x = stick_y = 0;
 	pulsado = -1;
 	zona = Z_NADA;
 	acc_x = acc_y = acc_rueda = 0;
@@ -152,7 +173,26 @@ void panel_iniciar(int sensibilidad)
 	panel_invalidar();
 }
 
-void panel_pagina(int p) { pagina = p >= 0 && p < 3 ? p : 0; sucio_todo = true; }
+void panel_pagina(int p) { pagina = p >= 0 && p < 4 ? p : 0; sucio_todo = true; }
+
+void panel_stick(int *x, int *y) { *x = stick_x; *y = stick_y; }
+
+void panel_atajos(const u8 *m, size_t n)
+{
+	n_atajos = 0;
+	if (n < 2) return;
+	size_t p = 2;
+	for (int i = 0; i < m[1] && i < 8 && p < n; i++) {
+		size_t l = m[p++];
+		if (p + l > n) break;
+		if (l > 15) l = 15;
+		memcpy(atajos[i], m + p, l);
+		atajos[i][l] = 0;
+		p += m[p - 1];
+		n_atajos = i + 1;
+	}
+	if (pagina == 3) sucio_todo = true;
+}
 
 void panel_invalidar(void) { sucio_todo = sucio_barra = true; ui_todo_sucio(GFX_BOTTOM); }
 int  panel_sensibilidad(void) { return sens; }
@@ -246,7 +286,10 @@ int panel_tactil(Conexion *c, bool toca, int x, int y)
 		} else if (pagina == 0 && y >= PAD_Y && y < PAD_Y + PAD_H) {
 			zona = x >= RUEDA_X ? (y < PAD_Y + RUEDA_H ? Z_RUEDA : Z_NADA) : Z_PAD;
 			acc_rueda = 0;
-			if (zona == Z_PAD && ahora - t_ultimo_tap < 300) {
+			if (zona == Z_PAD && modo_stick) {          // joystick: el centro es donde se apoya el dedo
+				stick_ox = x; stick_oy = y;
+				stick_x = stick_y = 0;
+			} else if (zona == Z_PAD && ahora - t_ultimo_tap < 300) {
 				arrastrando = true;                 // toque + toque y arrastrar = arrastrar
 				cambiar_botones(c, botones | 1);
 			}
@@ -268,7 +311,16 @@ int panel_tactil(Conexion *c, bool toca, int x, int y)
 		if (abs(x - (int)fx) > 40 || abs(y - (int)fy) > 40) { dx = dy = 0; nx = x; ny = y; }  // lectura falsa
 		fx = nx; fy = ny;
 		mov_total += abs((int)(dx * 2)) + abs((int)(dy * 2));
-		if (zona == Z_PAD && (mov_total > 4 || arrastrando)) {
+		if (zona == Z_PAD && modo_stick) {
+			int sx = x - stick_ox, sy = y - stick_oy;
+			int d2 = sx * sx + sy * sy;
+			if (d2 > STICK_RADIO * STICK_RADIO) {           // mas lejos que el radio: al tope
+				float f = STICK_RADIO / sqrtf((float)d2);
+				sx = (int)(sx * f); sy = (int)(sy * f);
+			}
+			stick_x = sx * 140 / STICK_RADIO;
+			stick_y = -sy * 140 / STICK_RADIO;               // arriba en la pantalla = stick arriba
+		} else if (zona == Z_PAD && (mov_total > 4 || arrastrando)) {
 			// aceleracion: dedo lento = precision, dedo rapido = cruzar la pantalla
 			float v = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
 			float f = 0.9f + 0.45f * sens + 0.35f * (v > 20 ? 20 : v);
@@ -286,6 +338,8 @@ int panel_tactil(Conexion *c, bool toca, int x, int y)
 			case T_RATON:  cambiar_botones(c, botones & ~b->v[0]); break;
 			case T_COMBO:  enviar_combo(c, b); break;
 			case T_PAGINA: pagina = b->v[0]; sucio_todo = true; break;
+			case T_LOCAL:  modo_stick = !modo_stick; stick_x = stick_y = 0; sucio_todo = true; break;
+			case T_ATAJO:  if (b->v[0] < n_atajos) accion = PANEL_ATAJO + b->v[0]; break;
 			case T_ACCION:
 				if (b->v[0] == PANEL_SENS) {
 					sens += b->v[1] ? 1 : -1;
@@ -297,6 +351,8 @@ int panel_tactil(Conexion *c, bool toca, int x, int y)
 			}
 			marcar_boton(pulsado);
 			pulsado = -1;
+		} else if (zona == Z_PAD && modo_stick) {
+			stick_x = stick_y = 0;                           // al soltar, el stick vuelve al centro
 		} else if (zona == Z_PAD) {
 			if (arrastrando) {
 				arrastrando = false;
@@ -317,8 +373,16 @@ int panel_tactil(Conexion *c, bool toca, int x, int y)
 // ------------------------------------------------------------ dibujo ----
 static void dibujar_boton(const Boton *b, bool p)
 {
+	if (b->texto == I_MODO_PAD) {
+		// selector Trackpad | Stick, dentro del recuadro blanco del trackpad
+		ui_rect(b->x, b->y, b->w, b->h, UI_BLANCO);
+		const char *ops[2] = { tr(T_P_PAD_TRACK), tr(T_P_PAD_STICK) };
+		ui_segmentos(b->x, b->y, b->w, b->h, ops, 2, modo_stick ? 1 : 0);
+		return;
+	}
 	// pastilla con relieve: sombra de 2 px debajo; pulsada "se hunde" sobre su sombra
 	ui_rect(b->x, b->y, b->w, b->h, UI_CELESTE2);
+	if (b->texto == I_ATAJO && b->v[0] >= n_atajos) return;      // hueco sin atajo
 	int x = b->x + 1, y = b->y + 1 + (p ? 2 : 0), w = b->w - 2, h = b->h - 4;
 	if (!p) ui_capsula_sombra(x, b->y + 1, w, h);
 	if (b->texto == I_CLIC_IZQ || b->texto == I_CLIC_DER) {
@@ -334,6 +398,12 @@ static void dibujar_boton(const Boton *b, bool p)
 	ui_capsula(x, y, w, h, w / 2, fondo, fondo, borde, 2);
 	if (b->texto == I_ZOOM_MAS || b->texto == I_ZOOM_MENOS) {
 		ui_texto_centrado(x, y, w, h, b->texto == I_ZOOM_MAS ? "Z+" : "Z-", tinta, 1);
+		return;
+	}
+	if (b->texto == I_ATAJO) {
+		char t[20];
+		snprintf(t, sizeof(t), "★ %s", atajos[b->v[0]]);
+		ui_texto_centrado(x, y, w, h, t, tinta, 1);
 		return;
 	}
 	ui_texto_centrado(x, y, w, h, tr(b->texto), tinta, 1);
@@ -402,9 +472,20 @@ bool panel_dibujar(void)
 			for (int yy = PAD_Y + 12; yy < PAD_Y + PAD_H - 8; yy += 10)
 				for (int xx = PAD_X + 12; xx < PAD_X + PAD_W - 8; xx += 10)
 					ui_rect(xx, yy, 2, 2, 0xdbe6f3);
-			ui_texto_centrado(PAD_X, PAD_Y + 40, PAD_W, 18, tr(T_P_TRACKPAD), UI_AZUL, 1);
-			ui_texto_centrado(PAD_X, PAD_Y + 64, PAD_W, 18, tr(T_P_TOCAR_CLIC), UI_GRIS, 1);
-			ui_parrafo_centrado(PAD_X + 10, PAD_Y + 84, PAD_W - 20, tr(T_P_ARRASTRAR), UI_GRIS, 2, 18);
+			if (modo_stick) {
+				// joystick: aro y centro (el dedo hace de palanca desde donde se apoya)
+				int cx = PAD_X + PAD_W / 2, cy = PAD_Y + 96;
+				ui_redondeado(cx - 34, cy - 34, 68, 68, 34, UI_CELESTE);
+				ui_redondeado(cx - 30, cy - 30, 60, 60, 30, UI_BLANCO);
+				ui_redondeado(cx - 13, cy - 13, 26, 26, 13, UI_AZUL_CLARO);
+				ui_redondeado(cx - 9, cy - 9, 18, 18, 9, UI_AZUL);
+				ui_texto_centrado(PAD_X, PAD_Y + 36, PAD_W, 18, tr(T_P_STICK_TIT), UI_AZUL, 1);
+				ui_texto_centrado(PAD_X, PAD_Y + 132, PAD_W, 18, tr(T_P_STICK_AYUDA), UI_GRIS, 1);
+			} else {
+				ui_texto_centrado(PAD_X, PAD_Y + 40, PAD_W, 18, tr(T_P_TRACKPAD), UI_AZUL, 1);
+				ui_texto_centrado(PAD_X, PAD_Y + 64, PAD_W, 18, tr(T_P_TOCAR_CLIC), UI_GRIS, 1);
+				ui_parrafo_centrado(PAD_X + 10, PAD_Y + 84, PAD_W - 20, tr(T_P_ARRASTRAR), UI_GRIS, 2, 18);
+			}
 			// rueda: pastilla vertical con flechas y "estrias" en el centro
 			ui_redondeado(RUEDA_X, PAD_Y, RUEDA_W, RUEDA_H, 16, UI_AZUL_CLARO);
 			ui_redondeado(RUEDA_X + 2, PAD_Y + 2, RUEDA_W - 4, RUEDA_H - 4, 14, UI_BLANCO);
@@ -414,6 +495,8 @@ bool panel_dibujar(void)
 			ui_flecha_v(RUEDA_X + RUEDA_W / 2, PAD_Y + RUEDA_H - 12, 5, false, UI_AZUL);
 		} else if (pagina == 2) {
 			dibujar_ajustes();
+		} else if (pagina == 3 && n_atajos == 0) {
+			ui_parrafo_centrado(16, 80, 288, tr(T_P_SIN_ATAJOS), UI_GRIS, 4, 20);
 		}
 		const Boton *b = paginas[pagina];
 		for (int i = 0; i < n_botones[pagina]; i++) dibujar_boton(&b[i], i == pulsado);

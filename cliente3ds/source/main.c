@@ -200,11 +200,11 @@ static int sesion(Conexion *c)
 	bool combo = false, toque_volver = false;
 	int fin = FIN_APP;
 	frames_seg = 0;
-	panel_iniciar(cfg.sensibilidad);
+	panel_iniciar(cfg.sensibilidad, cfg.mando);       // modo mando: la zona tactil empieza como stick
 	enviar_config(c);
 	vista_alt = cfg.pantalla != PANT_ARRIBA ? cfg.pantalla : PANT_AMBAS;
 	poner_vista(c, cfg.auto_prueba == 3 ? PANT_AMBAS : cfg.pantalla);   // auto=3: pruebas
-	if (cfg.auto_prueba >= 20 && cfg.auto_prueba <= 22) panel_pagina(cfg.auto_prueba - 20);
+	if (cfg.auto_prueba >= 20 && cfg.auto_prueba <= 23) panel_pagina(cfg.auto_prueba - 20);
 
 	while (aptMainLoop()) {
 		if (refrescar) {
@@ -246,6 +246,10 @@ static int sesion(Conexion *c)
 		if (panel_activo) {
 			int a = panel_tactil(c, toca, tp.px, tp.py);
 			if (a >= PANEL_CMD) cmd(c, a - PANEL_CMD);
+			else if (a >= PANEL_ATAJO && a < PANEL_ATAJO + 8) {
+				u8 m2[2] = { M_ATAJO, (u8)(a - PANEL_ATAJO) };
+				con_enviar(c, m2, 2);
+			}
 			else switch (a) {
 			case PANEL_TECLADO:
 			case PANEL_BUSCAR:
@@ -258,6 +262,9 @@ static int sesion(Conexion *c)
 			}
 			if (fin == FIN_USUARIO) break;
 			panel_enviar(c);
+			int sx, sy;                  // modo Stick: la pantalla tactil hace de joystick derecho
+			panel_stick(&sx, &sy);
+			if (sx || sy) { cs.dx = sx; cs.dy = sy; }
 			toca = 0;                    // el PC no recibe el tactil absoluto
 			tp.px = tp.py = 0;
 		} else {
@@ -292,6 +299,7 @@ static int sesion(Conexion *c)
 		while ((r = con_recibir(c, &msg, &n)) == 1) {
 			if (msg[0] == M_FRAME && procesar_frame(c, msg, n) < 0) { r = -1; break; }
 			if (msg[0] == M_ESTADO) panel_estado((const char *)msg + 1, n - 1);
+			if (msg[0] == M_ATAJOS) panel_atajos(msg, n);
 			if (msg[0] == M_CURSOR && n >= 5 && vista != PANT_ABAJO)
 				cursor_poner((s16)get16(msg + 1), (s16)get16(msg + 3));
 		}

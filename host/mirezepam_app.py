@@ -74,6 +74,7 @@ DEFECTO = {
     "servidor_al_abrir": True, "aviso": True, "calidad": 60, "fps": 30, "auto": True, "realce": True,
     "cursor": True, "monitor": 1, "mando": True, "puerto": P.PUERTO_DIRECTO, "upnp": False, "relay": "",
     "layout": "etiqueta", "internet": "no", "tunel_servidor": "bore.pub",
+    "mapa": {}, "atajos": [list(a) for a in H.ATAJOS_DEFECTO],
 }
 MODOS_INTERNET = ["no", "upnp", "tunel", "relay"]
 
@@ -108,7 +109,8 @@ def args_de(cfg):
         sala=cfg["sala"], fps=float(cfg["fps"]),
         calidad=int(cfg["calidad"]), sin_auto=not cfg["auto"], vista="espejo", monitor=int(cfg["monitor"]),
         layout=cfg.get("layout", "etiqueta"), en_vuelo=2, patron=False, sin_realce=not cfg["realce"],
-        sin_cursor=not cfg["cursor"], sin_mando=not cfg["mando"])
+        sin_cursor=not cfg["cursor"], sin_mando=not cfg["mando"],
+        mapa=dict(cfg.get("mapa") or {}), atajos=[list(a) for a in cfg.get("atajos") or []])
 
 
 def poner_inicio_windows(activo):
@@ -461,6 +463,10 @@ class App:
             a = self.srv.args
             a.calidad, a.fps = int(self.cfg["calidad"]), float(self.cfg["fps"])
             a.sin_realce, a.sin_cursor = not self.cfg["realce"], not self.cfg["cursor"]
+            a.mapa, a.atajos = dict(self.cfg["mapa"]), [list(x) for x in self.cfg["atajos"]]
+            self.srv.iny.mapa = dict(self.cfg["mapa"])
+            if self.srv.sesion is not None:
+                self.srv.sesion.enviar_atajos()          # la 3DS conectada ve los atajos nuevos ya
             self.srv.estado["monitor"] = int(self.cfg["monitor"])
             self.srv.estado["auto"] = self.cfg["auto"]
         if reiniciar:
@@ -657,7 +663,11 @@ class App:
 # ------------------------------------------------------ configuracion ----
 class Configuracion:
     W, H = 880, 560
-    PESTANAS = ["general", "imagen_tab", "controles", "red", "seguridad", "acerca"]
+    PESTANAS = ["general", "imagen_tab", "controles", "mapeo", "atajos", "red", "seguridad", "acerca"]
+    ENTRADAS_MAPA = [("A", "A"), ("B", "B"), ("X", "X"), ("Y", "Y"), ("UP", "↑"), ("DOWN", "↓"),
+                     ("LEFT", "←"), ("RIGHT", "→"), ("START", "START"), ("SELECT", "SELECT")]
+    NOMBRE_XBOX = {"UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "START": "Start", "BACK": "Back",
+                   "GUIDE": "Guide"}
 
     def __init__(self, app):
         self.app = app
@@ -679,10 +689,43 @@ class Configuracion:
             e = tk.Entry(self.win, relief="flat", font=app.f_texto, fg=TINTA, bg=CELESTE2, insertbackground=TINTA)
             e.insert(0, str(self.cfg[k]))
             self.entradas[k] = e
+        self.cfg["mapa"] = dict(self.cfg.get("mapa") or {})
+        self.cfg["atajos"] = [list(a) for a in (self.cfg.get("atajos") or [])]
+        for i in range(8):                        # 8 atajos: nombre + teclas
+            for parte in ("n", "k"):
+                e = tk.Entry(self.win, relief="flat", font=app.f_texto, fg=TINTA, bg=CELESTE2, insertbackground=TINTA)
+                self.entradas[f"at_{parte}{i}"] = e
+                e.bind("<KeyRelease>", lambda ev: self._marcar_atajos())
+        self._llenar_atajos()
         self.dibujar()
 
+    def _llenar_atajos(self):
+        lista = self.cfg["atajos"]
+        for i in range(8):
+            nombre, teclas = lista[i] if i < len(lista) else ("", "")
+            for parte, valor in (("n", nombre), ("k", teclas)):
+                e = self.entradas[f"at_{parte}{i}"]
+                e.delete(0, "end")
+                e.insert(0, valor)
+
+    def _marcar_atajos(self):
+        """Puntito verde/rojo segun si las teclas se entienden."""
+        for i in range(8):
+            teclas = self.entradas[f"at_k{i}"].get().strip()
+            color = GRIS_CLARO if not teclas else (VERDE if H.teclas_atajo(teclas) else ROJO)
+            self.cv.itemconfigure(f"punto{i}", fill=color, outline=color)
+
     def _leer_entradas(self):
+        atajos = []
+        for i in range(8):
+            nombre = self.entradas[f"at_n{i}"].get().strip()[:20]
+            teclas = self.entradas[f"at_k{i}"].get().strip().lower()
+            if nombre and H.teclas_atajo(teclas):
+                atajos.append([nombre, teclas])
+        self.cfg["atajos"] = atajos
         for k, e in self.entradas.items():
+            if k.startswith("at_"):
+                continue
             v = e.get().strip()
             if k == "puerto":
                 self.cfg[k] = int(v) if v.isdigit() and 1 <= int(v) <= 65535 else self.cfg[k]
@@ -708,6 +751,9 @@ class Configuracion:
         for k, v in DEFECTO.items():
             if k not in ("relay",):
                 self.cfg[k] = v
+        self.cfg["mapa"] = {}
+        self.cfg["atajos"] = [list(a) for a in H.ATAJOS_DEFECTO]
+        self._llenar_atajos()
         for k in ("puerto",):
             self.entradas[k].delete(0, "end")
             self.entradas[k].insert(0, str(self.cfg[k]))
@@ -726,7 +772,7 @@ class Configuracion:
             cv.create_rectangle(i + 20, 0, i + 40, 10, fill=AZUL_CLARO, outline=AZUL_CLARO)
         for i, p in enumerate(self.PESTANAS):
             sel = i == self.pestana
-            cv.boton(18, 30 + i * 56, 194, 44, t(p), lambda i=i: (self._leer_entradas(), setattr(self, "pestana", i), self.dibujar()),
+            cv.boton(18, 26 + i * 54, 194, 44, t(p), lambda i=i: (self._leer_entradas(), setattr(self, "pestana", i), self.dibujar()),
                      AZUL if sel else BLANCO, BLANCO if sel else AZUL_OSC, MARINO if sel else GRIS_CLARO)
         x, w = 256, self.W - 256 - 24
         p = self.PESTANAS[self.pestana]
@@ -768,6 +814,55 @@ class Configuracion:
             ok = H.vg is not None
             cv.capsula(x + 20, 116, 40, 22, VERDE if ok else ROJO, BLANCO, VERDE_OSC if ok else ROJO_OSC, 2)
             cv.texto_partido(x + 70, 118, w - 100, t("vigem_ok") if ok else t("vigem_no"), TINTA, a.f_texto)
+        elif p == "mapeo":
+            cv.tarjeta(x, 24, w, 456, t("mapeo_tit"))
+            mapa = c["mapa"]
+            defecto = H.mapa_defecto(c.get("layout", "etiqueta"))
+            col_w = (w - 60) // 2
+            for k, (entrada, etiqueta) in enumerate(self.ENTRADAS_MAPA):
+                cx = x + 20 + (k // 5) * (col_w + 20)
+                cy = 58 + (k % 5) * 52
+                destino = mapa.get(entrada, defecto[entrada])
+                cambiado = entrada in mapa and mapa[entrada] != defecto[entrada]
+                cv.capsula(cx, cy, 96, 36, AZUL if cambiado else CELESTE, borde=AZUL_OSC, g=2)
+                nombre_3ds = etiqueta + (f" ({t('mapeo_toque')})" if entrada == "SELECT" else "")
+                cv.create_text(cx + 48, cy + 18, text=nombre_3ds, fill=BLANCO if cambiado else AZUL_OSC,
+                               font=a.f_chico if entrada == "SELECT" else a.f_boton)
+                cv.create_text(cx + 108, cy + 18, text="→", fill=GRIS, font=a.f_boton)
+                valor = t("mapeo_ninguno") if destino == "NONE" else self.NOMBRE_XBOX.get(destino, destino)
+
+                def mover(d, entrada=entrada, destino=destino, defecto_e=defecto[entrada]):
+                    ops = H.DESTINOS
+                    nuevo = ops[(ops.index(destino) + d) % len(ops)]
+                    m = dict(self.cfg["mapa"])
+                    if nuevo == defecto_e:
+                        m.pop(entrada, None)
+                    else:
+                        m[entrada] = nuevo
+                    self.cambiar("mapa", m)
+                cv.pasos(cx + 120, cy + 1, col_w - 120, 34, valor, mover)
+            cv.texto_partido(x + 20, 326, w - 40, t("mapeo_nota"))
+            cv.boton(x + 20, 412, 220, 44, t("mapeo_reset"), lambda: self.cambiar("mapa", {}), BLANCO, AZUL_OSC, GRIS_CLARO)
+        elif p == "atajos":
+            cv.tarjeta(x, 24, w, 456, t("atajos_tit"))
+            cv.create_text(x + 56, 58, text=t("atajo_nombre"), anchor="w", fill=GRIS, font=a.f_chico)
+            cv.create_text(x + 290, 58, text=t("atajo_teclas"), anchor="w", fill=GRIS, font=a.f_chico)
+            for i in range(8):
+                y = 72 + i * 38
+                cv.create_text(x + 32, y + 15, text=f"★{i + 1}", fill=AZUL, font=a.f_chico)
+                cv.redondeado(x + 50, y, 222, 30, 15, CELESTE2)
+                self.entradas[f"at_n{i}"].place(x=x + 64, y=y + 3, width=196, height=24)
+                cv.redondeado(x + 284, y, w - 284 - 56, 30, 15, CELESTE2)
+                self.entradas[f"at_k{i}"].place(x=x + 298, y=y + 3, width=w - 284 - 84, height=24)
+                cv.create_oval(x + w - 44, y + 8, x + w - 30, y + 22, fill=GRIS_CLARO, outline=GRIS_CLARO,
+                               tags=(f"punto{i}",))
+            cv.texto_partido(x + 20, 380, w - 40, t("atajos_nota"))
+            def reset_atajos():
+                self.cfg["atajos"] = [list(a) for a in H.ATAJOS_DEFECTO]
+                self._llenar_atajos()
+                self.dibujar()
+            cv.boton(x + 20, 430, 220, 40, t("atajos_reset"), reset_atajos, BLANCO, AZUL_OSC, GRIS_CLARO)
+            self._marcar_atajos()
         elif p == "red":
             cv.tarjeta(x, 24, w, 416, t("red").upper())
             cv.create_text(x + 20, 72, text=t("puerto"), anchor="w", fill=TINTA, font=a.f_texto)

@@ -15,10 +15,16 @@ enum {
 	PANEL_SENS,         // cambio la sensibilidad (guardar config)
 	PANEL_DESCONECTAR,
 	PANEL_HD,           // cambiar imagen: estable -> HD -> Ultra
+	PANEL_ATAJO = 0x20, // PANEL_ATAJO + i: el atajo i del usuario (los define la app del PC)
 	PANEL_CMD = 0x40,   // PANEL_CMD + CMD_xxx: mandar ese comando al host
 };
 
-void panel_iniciar(int sensibilidad);
+// stick: la zona del trackpad empieza como joystick derecho (modo mando)
+void panel_iniciar(int sensibilidad, bool stick);
+// Nombres de los atajos del usuario (mensaje M_ATAJOS del PC)
+void panel_atajos(const u8 *m, size_t n);
+// Joystick derecho del modo Stick (-140..140; 0,0 si no se esta tocando)
+void panel_stick(int *x, int *y);
 void panel_invalidar(void);
 void panel_pagina(int p);                   // 0 raton, 1 teclas, 2 ajustes                 // redibujar todo en el proximo panel_dibujar
 void panel_estado(const char *txt, size_t n);

@@ -55,6 +55,10 @@
   - The 3DS keyboard: type anything, search Windows, or open a web page.
   - Shortcuts: Alt+Tab, copy/paste, undo, volume, Task Manager and more.
 - **Gamepad mode:** the 3DS becomes an Xbox controller for your PC games (needs [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)).
+  - **All four shoulder buttons:** L / R = LT / RT, and hold ↓ + L / R = LB / RB.
+  - **Right stick on the touch screen**, for moving the camera.
+  - **Button remapping** from the PC app.
+- **Your own shortcuts:** create them in the PC app (for example `ctrl+shift+t` or `win+d`) and they appear as buttons on the 3DS.
 - **Type the key only once.** Save up to 8 PCs. The app connects to your favorite PC by itself when it opens, and finds the PC again by name if your router changes its IP.
 - **Home and away:** automatic Wi-Fi discovery at home; UPnP, a tunnel or your own free relay when you're away (works even behind CGNAT).
 - **End-to-end encrypted** with ChaCha20-Poly1305.
@@ -141,8 +145,14 @@ From now on, opening Mirezepam **connects to your ★ PC by itself** after a 3-s
 | Page | What's on it |
 |---|---|
 | **Mouse** (main page) | **Trackpad:** tap = left click; double-tap and hold to drag. The strip on the right is the **scroll wheel**. **Z+ / Z−** zoom the top screen and **Esc** is Escape. **Type** opens the 3DS keyboard; it has a **+ Enter** button to send Enter too. **Search** types into the Windows search. **Enter**, **Bksp**, **Copy**, **Paste**, and the two half-painted pills are **left and right click**. |
-| **More** | Tab, Alt+Tab, Undo, Del, Select all, Save, F5, Alt+F4, Win, Go to web, Page Up/Down, Volume −/+, Mute, Play, Task Manager, Show desktop, Snip. |
+| **More** | Tab, Alt+Tab, Undo, Del, Select all, Save, F5, Alt+F4, Win, Go to web, Page Up/Down, Volume −/+, Mute, Play, Task Manager, Show desktop, and **★ Mine ›**: your own shortcuts (see below). |
 | **Setup ›** | Zoom, Mouse/Gamepad mode, Triggers, Monitor (for several screens), Quality −/+, Auto quality, Refresh, **Image** (Stable → HD → Ultra), Trackpad speed, **Both** (PC on both screens), **PC below** (PC on the bottom screen only), **Exit**. |
+
+**Trackpad | Stick:** the switch at the top of the trackpad changes what the touch screen does.
+- **Trackpad:** moves the mouse.
+- **Stick:** the touch screen becomes the **right joystick**, so you can move the camera in games. Put your finger down anywhere and drag; where you touched is the center. Let go and the stick goes back to the middle.
+
+In gamepad mode the panel starts in **Stick**, so you don't mix mouse and gamepad by accident.
 
 When the PC is shown on the bottom screen, **touch it directly** to click where you touch. The small **‹ Panel** pill in the corner brings the panel back.
 
@@ -154,10 +164,22 @@ When the PC is shown on the bottom screen, **touch it directly** to click where 
 | A / B | left / right click | A / B (Xbox or Nintendo layout, in Settings) |
 | X / Y | Enter / Backspace | X / Y |
 | D-Pad | arrow keys | D-Pad |
-| L / R | scroll up / down | LB / RB, or LT / RT if **L/R as triggers** is on |
+| L / R | scroll up / down | **LT / RT** triggers (or LB / RB if **L/R as triggers** is off) |
 | START | Windows key | Start |
 | SELECT (tap) | Esc | Back |
-| C-Stick, ZL / ZR (New 3DS) | scroll; ZL = Esc | right stick, LT / RT |
+| **Hold D-Pad ↓ + L / R** | — | **LB / RB** bumpers (the other pair) |
+| C-Stick, ZL / ZR (New 3DS) | scroll; ZL = Esc | right stick, the other pair (LB / RB) |
+
+### All four shoulder buttons on an Old 3DS
+
+An Xbox controller has four shoulder buttons (LB, RB, LT, RT), but the Old 3DS only has L and R. In gamepad mode:
+
+- **L / R** = the triggers **LT / RT**, which is what most games use.
+- **Hold ↓ on the D-Pad + L / R** = the bumpers **LB / RB**.
+- **Tapping ↓**, or **holding it** without touching L/R, still works as a normal **Down** in the game.
+- Each button keeps what it was when you pressed it. If you're holding LT and then press ↓, LT isn't released halfway through an action.
+
+Prefer it the other way round (L/R = bumpers, ↓ + L/R = triggers)? Turn off **L/R as triggers** in *Settings → Input*, or press **SELECT + Y** during a session. On a New 3DS, ZL / ZR give you the other pair directly.
 
 ### SELECT shortcuts (hold SELECT and press…)
 
@@ -172,6 +194,25 @@ When the PC is shown on the bottom screen, **touch it directly** to click where 
 | **SELECT + ← / →** | next monitor |
 | **SELECT + B** | refresh the image |
 | **SELECT + START** | disconnect |
+
+### Button mapping (PC app)
+
+In the PC app, open **Advanced settings… → Mapping** to change what each 3DS button does in gamepad mode.
+- **What you can remap:** A, B, X, Y, the D-Pad, START and SELECT.
+- **What you can assign:** any Xbox button, including **L3 / R3**, **Guide**, the **LT / RT** triggers, or *none*.
+- **How:** use − / + to pick a button. Changed buttons turn blue, and **Reset mapping** brings back the defaults.
+- **When it applies:** right away, even during a session.
+
+L / R keep the trigger behavior described above. If you remap ↓, holding it still works as the Shift for LB / RB.
+
+### Your own shortcuts (PC app → 3DS)
+
+In **Advanced settings… → Shortcuts**, create up to **8 shortcuts**.
+- **Each one has** a name and the keys joined with `+`, for example `ctrl+shift+t`, `win+d`, `alt+tab`, `f11`, `volup`, `win+shift+s`.
+- **Validation:** a green dot means the keys are understood; a red one means they aren't.
+- **On the 3DS:** they show up as soon as you **Save**, under **More › ★ Mine**. Tap one and the PC presses those keys.
+
+Supported key names: letters, numbers, `f1`–`f24`, `ctrl`, `shift`, `alt`, `win`, `esc`, `tab`, `enter`, `space`, `backspace`, `del`, `ins`, `home`, `end`, `pgup`, `pgdn`, `up`, `down`, `left`, `right`, `prtsc`, `volup`, `voldown`, `mute`, `play`, `next`, `prev`, `plus`, `minus`, `comma`, `period`, `menu`.
 
 ### Which image dose should I use?
 
@@ -197,6 +238,8 @@ The main window shows the key, whether a 3DS is connected (fps, latency, quality
 - **General:** language, start in the tray.
 - **Image:** max quality, max FPS, sharpen text, show the mouse pointer, monitor.
 - **Controls:** the virtual Xbox gamepad.
+- **Mapping:** remap the 3DS buttons in gamepad mode.
+- **Shortcuts:** your own shortcuts for the 3DS panel.
 - **Network:** port, UPnP, tunnel, relay.
 - **Security:** make a new key (every 3DS then types the new one).
 

@@ -26,6 +26,8 @@
 #define TXT_BUSCAR 2
 #define TXT_WEB    4
 
+#define M_ATAJOS          0x05   // PC -> 3DS: nombres de los atajos [n] n x [largo][utf-8]
+#define M_ATAJO           0x89   // 3DS -> PC: [indice] del atajo pulsado
 #define M_CURSOR          0x04   // PC -> 3DS: [x s16][y s16] del puntero en la pantalla de arriba
 #define CMD_VISTA         1
 #define CMD_CALIDAD_MAS   2

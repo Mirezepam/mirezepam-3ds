@@ -135,6 +135,64 @@ except Exception as e:  # ViGEmBus no instalado o vgamepad ausente
     _VG_ERROR = e
 
 
+# ------------------------------------------------- remapeo y atajos ----
+# Botones de la 3DS que se pueden remapear en modo mando (L/R van aparte: gatillos con Shift)
+ENTRADAS = {"A": P.K_A, "B": P.K_B, "X": P.K_X, "Y": P.K_Y, "UP": P.K_DUP, "DOWN": P.K_DDOWN,
+            "LEFT": P.K_DLEFT, "RIGHT": P.K_DRIGHT, "START": P.K_START, "SELECT": None}
+if vg is not None:
+    XBOX = {"A": _XB.XUSB_GAMEPAD_A, "B": _XB.XUSB_GAMEPAD_B, "X": _XB.XUSB_GAMEPAD_X, "Y": _XB.XUSB_GAMEPAD_Y,
+            "LB": _XB.XUSB_GAMEPAD_LEFT_SHOULDER, "RB": _XB.XUSB_GAMEPAD_RIGHT_SHOULDER,
+            "UP": _XB.XUSB_GAMEPAD_DPAD_UP, "DOWN": _XB.XUSB_GAMEPAD_DPAD_DOWN,
+            "LEFT": _XB.XUSB_GAMEPAD_DPAD_LEFT, "RIGHT": _XB.XUSB_GAMEPAD_DPAD_RIGHT,
+            "START": _XB.XUSB_GAMEPAD_START, "BACK": _XB.XUSB_GAMEPAD_BACK,
+            "L3": _XB.XUSB_GAMEPAD_LEFT_THUMB, "R3": _XB.XUSB_GAMEPAD_RIGHT_THUMB,
+            "GUIDE": _XB.XUSB_GAMEPAD_GUIDE, "LT": None, "RT": None, "NONE": None}
+else:
+    XBOX = {k: None for k in ("A", "B", "X", "Y", "LB", "RB", "UP", "DOWN", "LEFT", "RIGHT", "START", "BACK",
+                              "L3", "R3", "GUIDE", "LT", "RT", "NONE")}
+DESTINOS = list(XBOX)                    # orden para elegir en la app del PC
+
+
+def mapa_defecto(layout="etiqueta"):
+    caras = {"A": "B", "B": "A", "X": "Y", "Y": "X"} if layout == "posicion" else {k: k for k in "ABXY"}
+    m = dict(caras)
+    m.update({"UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START", "SELECT": "BACK"})
+    return m
+
+
+# Teclas para los atajos ("ctrl+shift+t", "win+d", "alt+f4", "f11"...)
+_VK_NOMBRES = {
+    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "esc": 0x1B, "escape": 0x1B,
+    "tab": 0x09, "enter": 0x0D, "space": 0x20, "backspace": 0x08, "bksp": 0x08, "del": 0x2E, "delete": 0x2E,
+    "ins": 0x2D, "insert": 0x2D, "home": 0x24, "end": 0x23, "pgup": 0x21, "pgdn": 0x22, "up": 0x26,
+    "down": 0x28, "left": 0x25, "right": 0x27, "prtsc": 0x2C, "printscreen": 0x2C, "volup": 0xAF,
+    "voldown": 0xAE, "mute": 0xAD, "play": 0xB3, "next": 0xB0, "prev": 0xB1, "plus": 0xBB, "minus": 0xBD,
+    "comma": 0xBC, "period": 0xBE, "menu": 0x5D,
+}
+
+
+def teclas_atajo(texto):
+    """'ctrl+shift+t' -> [0x11, 0x10, 0x54]. None si no se entiende."""
+    vks = []
+    for parte in texto.lower().replace(" ", "").split("+"):
+        if not parte:
+            return None
+        if parte in _VK_NOMBRES:
+            vks.append(_VK_NOMBRES[parte])
+        elif len(parte) == 1 and (parte.isalpha() or parte.isdigit()):
+            vks.append(ord(parte.upper()))
+        elif parte[0] == "f" and parte[1:].isdigit() and 1 <= int(parte[1:]) <= 24:
+            vks.append(0x6F + int(parte[1:]))
+        else:
+            return None
+    return vks if 0 < len(vks) <= 4 else None
+
+
+ATAJOS_DEFECTO = [["Snip", "win+shift+s"], ["Task view", "win+tab"], ["Close tab", "ctrl+w"],
+                  ["Reopen tab", "ctrl+shift+t"], ["Full screen", "f11"], ["Rename", "f2"],
+                  ["Zoom +", "ctrl+plus"], ["Zoom -", "ctrl+minus"]]
+
+
 class Inyector:
     """Convierte el estado de la 3DS en mando / raton / teclado."""
 
@@ -150,6 +208,16 @@ class Inyector:
         self.layout = layout
         self.escritorio = self.mando is None   # sin ViGEm, arrancamos en modo escritorio
         self.perfil_gatillos = False
+        # "Shift" en modo mando: mantener abajo en la cruceta cambia L/R al otro par
+        # (gatillos LT/RT <-> bumpers LB/RB). Tocar o mantener abajo solo = abajo normal.
+        self._shift_t = None           # cuando se pulso abajo (None = no pulsado)
+        self._shift_usado = False      # se uso como Shift (se pulso L o R mientras)
+        self._abajo_real = False       # se mantuvo sin L/R: es "abajo" de verdad
+        self._pulso_abajo = 0.0        # hasta cuando mandar un toque corto de "abajo"
+        self._pulso_select = 0.0       # hasta cuando mandar el toque de SELECT (Back)
+        self.mapa = {}                 # remapeo del usuario: {"A": "B", ...} (vacio = de fabrica)
+        self._destino_lr = {}          # L/R -> boton de Xbox elegido al apretarlo (fijo hasta soltar)
+        self._previas = 0
         self.teclas = 0
         self.cpad = (0, 0)
         self.cstick = (0, 0)
@@ -187,50 +255,78 @@ class Inyector:
             if cambio & bit:
                 tecla(vk, arriba=not (ahora & bit))
 
+    def destino(self, entrada):
+        """Boton de Xbox para un boton de la 3DS: el remapeo del usuario o el de fabrica."""
+        if self.mapa and self.mapa.get(entrada) in XBOX:
+            return self.mapa[entrada]
+        return mapa_defecto(self.layout)[entrada]
+
     def _actualizar_mando(self):
         m = self.mando
         if m is None:
             return
         t = self.teclas
-        if self.layout == "posicion":
-            caras = {P.K_A: _XB.XUSB_GAMEPAD_B, P.K_B: _XB.XUSB_GAMEPAD_A,
-                     P.K_X: _XB.XUSB_GAMEPAD_Y, P.K_Y: _XB.XUSB_GAMEPAD_X}
-        else:
-            caras = {P.K_A: _XB.XUSB_GAMEPAD_A, P.K_B: _XB.XUSB_GAMEPAD_B,
-                     P.K_X: _XB.XUSB_GAMEPAD_X, P.K_Y: _XB.XUSB_GAMEPAD_Y}
-        mapa = dict(caras)
-        mapa.update({P.K_DUP: _XB.XUSB_GAMEPAD_DPAD_UP, P.K_DDOWN: _XB.XUSB_GAMEPAD_DPAD_DOWN,
-                     P.K_DLEFT: _XB.XUSB_GAMEPAD_DPAD_LEFT, P.K_DRIGHT: _XB.XUSB_GAMEPAD_DPAD_RIGHT,
-                     P.K_START: _XB.XUSB_GAMEPAD_START})
-        if self.perfil_gatillos:
-            hombro_l, hombro_r, gat_l, gat_r = P.K_ZL, P.K_ZR, P.K_L, P.K_R
-        else:
-            hombro_l, hombro_r, gat_l, gat_r = P.K_L, P.K_R, P.K_ZL, P.K_ZR
-        mapa[hombro_l] = _XB.XUSB_GAMEPAD_LEFT_SHOULDER
-        mapa[hombro_r] = _XB.XUSB_GAMEPAD_RIGHT_SHOULDER
-        for bit, boton in mapa.items():
-            (m.press_button if t & bit else m.release_button)(button=boton)
-        m.left_trigger(value=255 if t & gat_l else 0)
-        m.right_trigger(value=255 if t & gat_r else 0)
+        ahora = time.perf_counter()
+        pulsados = set()                                     # nombres de botones de Xbox a pulsar
+        for nombre, bit in ENTRADAS.items():
+            if nombre in ("DOWN", "SELECT"):
+                continue
+            if t & bit:
+                pulsados.add(self.destino(nombre))
+
+        # ---- abajo en la cruceta: Shift o "abajo" normal (va a lo que tenga asignado ABAJO)
+        abajo = bool(t & P.K_DDOWN)
+        if abajo and self._shift_t is None:                       # se acaba de pulsar
+            self._shift_t, self._shift_usado, self._abajo_real = ahora, False, False
+        elif not abajo and self._shift_t is not None:             # se acaba de soltar
+            if not self._shift_usado and not self._abajo_real:
+                self._pulso_abajo = ahora + 0.08                  # fue un toque: mandar "abajo" corto
+            self._shift_t = None
+            self._abajo_real = False
+        if abajo and not self._shift_usado and ahora - self._shift_t > 0.25:
+            self._abajo_real = True                               # mantenido sin L/R: abajo de verdad
+        shift = abajo and not self._abajo_real
+        if self._abajo_real or ahora < self._pulso_abajo:
+            pulsados.add(self.destino("DOWN"))
+        if ahora < self._pulso_select:                            # SELECT tocado (sin atajo)
+            pulsados.add(self.destino("SELECT"))
+
+        # ---- botones traseros: L/R = par base; Shift + L/R = el otro par; ZL/ZR (New 3DS) = el otro par
+        gatillos_base = self.perfil_gatillos
+        for bit, (gat, hombro) in ((P.K_L, ("LT", "LB")), (P.K_R, ("RT", "RB"))):
+            if t & bit:
+                if not (self._previas & bit) or bit not in self._destino_lr:
+                    # se decide al apretar y se mantiene hasta soltar (no cambia a mitad de accion)
+                    self._destino_lr[bit] = gatillos_base != shift
+                    if shift:
+                        self._shift_usado = True
+                pulsados.add(gat if self._destino_lr[bit] else hombro)
+            else:
+                self._destino_lr.pop(bit, None)
+        if t & P.K_ZL:
+            pulsados.add("LB" if gatillos_base else "LT")
+        if t & P.K_ZR:
+            pulsados.add("RB" if gatillos_base else "RT")
+        self._previas = t
+
+        for nombre, boton in XBOX.items():
+            if boton is not None:
+                (m.press_button if nombre in pulsados else m.release_button)(button=boton)
+        m.left_trigger(value=255 if "LT" in pulsados else 0)
+        m.right_trigger(value=255 if "RT" in pulsados else 0)
         m.left_joystick(x_value=_eje(self.cpad[0], 150), y_value=_eje(self.cpad[1], 150))
         m.right_joystick(x_value=_eje(self.cstick[0], 140), y_value=_eje(self.cstick[1], 140))
         m.update()
 
     def pulsar_back(self):
+        """SELECT tocado solo (sin atajo): Esc en modo raton; en modo mando, su boton asignado (Back)."""
         if self.escritorio or self.mando is None:
             tecla(VK_ESC)
             tecla(VK_ESC, True)
             return
         with self._lock:
-            self.mando.press_button(button=_XB.XUSB_GAMEPAD_BACK)
-            self.mando.update()
-
-        def soltar():
-            time.sleep(0.12)
-            with self._lock:
-                self.mando.release_button(button=_XB.XUSB_GAMEPAD_BACK)
-                self.mando.update()
-        threading.Thread(target=soltar, daemon=True).start()
+            self._pulso_select = time.perf_counter() + 0.12
+            self._actualizar_mando()
 
     # ---- panel de la 3DS: trackpad y atajos
     def raton_panel(self, dx, dy, rueda, botones):
@@ -291,6 +387,14 @@ class Inyector:
             dt, ultimo = ahora - ultimo, ahora
             with self._lock:
                 if not self.escritorio:
+                    # el "abajo" mantenido o el toque corto dependen del tiempo, no solo de la entrada
+                    if self.mando is not None and (self._shift_t is not None or self._pulso_abajo > 0
+                                                   or self._pulso_select > 0):
+                        if self._pulso_abajo and ahora > self._pulso_abajo + 0.05:
+                            self._pulso_abajo = 0.0
+                        if self._pulso_select and ahora > self._pulso_select + 0.05:
+                            self._pulso_select = 0.0
+                        self._actualizar_mando()
                     continue
                 x, y = self.cpad
                 mag = (x * x + y * y) ** 0.5
@@ -317,6 +421,9 @@ class Inyector:
             if self.escritorio:
                 self._escritorio_botones(self.teclas, 0)
             self.teclas, self.cpad, self.cstick = 0, (0, 0), (0, 0)
+            self._shift_t, self._shift_usado, self._abajo_real = None, False, False
+            self._pulso_abajo, self._pulso_select, self._previas = 0.0, 0.0, 0
+            self._destino_lr.clear()
             if self.mando is not None:
                 self.mando.reset()
                 self.mando.update()
@@ -381,8 +488,10 @@ MSG = {
     "modo_esc": ("Mouse mode", "Modo ratón/teclado", "マウスモード"),
     "modo_mando": ("Gamepad mode", "Modo mando", "パッドモード"),
     "modo_sin": ("Mouse mode (no ViGEm)", "Modo ratón (sin ViGEm)", "マウスモード（ViGEmなし）"),
-    "gat_lt": ("L/R = triggers LT/RT", "L/R = gatillos LT/RT", "L/R＝トリガー"),
-    "gat_lb": ("L/R = bumpers LB/RB", "L/R = bumpers LB/RB", "L/R＝バンパー"),
+    "gat_lt": ("L/R = triggers LT/RT · Down+L/R = LB/RB", "L/R = gatillos LT/RT · abajo+L/R = LB/RB",
+               "L/R＝LT/RT・下+L/R＝LB/RB"),
+    "gat_lb": ("L/R = bumpers LB/RB · Down+L/R = LT/RT", "L/R = bumpers LB/RB · abajo+L/R = LT/RT",
+               "L/R＝LB/RB・下+L/R＝LT/RT"),
     "hd": ("HD image 800x240", "Imagen HD 800x240", "HD画質 800x240"),
     "estable": ("Stable image 400x240", "Imagen estable 400x240", "安定画質 400x240"),
     "w_esc": ("Mouse", "Ratón", "マウス"),
@@ -526,6 +635,33 @@ class Sesion:
         print(f"\n    {texto}")
         self.enviar_estado(forzar=True)
 
+    def _lista_atajos(self):
+        lista = getattr(self.args, "atajos", None)
+        return lista if isinstance(lista, list) else ATAJOS_DEFECTO
+
+    def enviar_atajos(self):
+        """Nombres de los atajos del usuario para los botones '★' del panel de la 3DS."""
+        partes = []
+        for nombre, _ in self._lista_atajos()[:8]:
+            b = str(nombre).encode("utf-8")[:15]
+            while b and (b[-1] & 0xC0) == 0x80:      # no cortar una letra a medias
+                b = b[:-1]
+            if b and (b[-1] & 0xC0) == 0xC0:
+                b = b[:-1]
+            partes.append(bytes([len(b)]) + b)
+        try:
+            self.c.enviar(bytes([P.M_ATAJOS, len(partes)]) + b"".join(partes))
+        except OSError:
+            pass
+
+    def _atajo(self, i):
+        lista = self._lista_atajos()
+        if i < len(lista):
+            vks = teclas_atajo(lista[i][1])
+            if vks:
+                self.iny.combo(vks)
+                self.mensaje(str(lista[i][0]), 1.2)
+
     def enviar_estado(self, forzar=False):
         e = self.estado
         modo = self.t("w_esc") if self.iny.escritorio else self.t("w_mando")
@@ -580,6 +716,8 @@ class Sesion:
                                      args=(m[1], m[2:].decode("utf-8", "replace"))).start()
                 elif t == P.M_CMD:
                     self._comando(m[1])
+                elif t == P.M_ATAJO and len(m) >= 2:
+                    self._atajo(m[1])
                 elif t == P.M_CONFIG and len(m) >= P.CONFIG.size:
                     self._config(*P.CONFIG.unpack_from(m)[1:])
         except Exception as e:
@@ -904,6 +1042,7 @@ class Sesion:
         threading.Thread(target=self._hilo_cursor, daemon=True).start()
         threading.Thread(target=self._hilo_captura, daemon=True).start()
         self.mensaje(self.t("conectado"), 4)
+        self.enviar_atajos()
         with _MSS() as sct:
             while self.vivo:
                 t_espera = time.perf_counter()
@@ -1000,6 +1139,7 @@ class Servidor:
         print("    Preparando clave...", end="\r")
         self.base = P.derivar_base(clave)
         self.iny = Inyector(args.layout, not getattr(args, "sin_mando", False))
+        self.iny.mapa = dict(getattr(args, "mapa", None) or {})
         self.ocupado = threading.Lock()
         self.activo = False
         self.sockets = []

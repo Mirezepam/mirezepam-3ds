@@ -306,7 +306,7 @@ static void arriba_ajustes(void)
 	const FilaDef *d = f >= 0 ? &filas[pestana][f] : NULL;
 	hoja(d ? tr(d->titulo) : tr(T_AJUSTES_TIT));
 	if (!d) return;
-	ui_parrafo(20, 68, 360, tr(d->ayuda), UI_TINTA, 3, 20);
+	ui_parrafo(20, 68, 360, tr(d->ayuda), UI_TINTA, 5, 20);
 	if (pestana == 0 && f == 0) {
 		ui_redondeado(18, 130, 364, 70, 8, UI_AZUL);
 		ui_redondeado(20, 148, 360, 50, 6, UI_BLANCO);
@@ -910,7 +910,7 @@ int menu_ejecutar(bool arranque)
 	cuenta_hasta = 0;
 	const PcGuardado *fav = cfg->favorito >= 0 && cfg->favorito < cfg->n_pcs ? &cfg->pcs[cfg->favorito] : NULL;
 	if (arranque && fav && fav->clave[0]) {
-		if (cfg->auto_prueba == 2 || cfg->auto_prueba == 3 || (cfg->auto_prueba >= 20 && cfg->auto_prueba <= 22)) { pc_sel = cfg->favorito; return pc_sel; }      // pruebas en emulador
+		if (cfg->auto_prueba == 2 || cfg->auto_prueba == 3 || (cfg->auto_prueba >= 20 && cfg->auto_prueba <= 23)) { pc_sel = cfg->favorito; return pc_sel; }      // pruebas en emulador
 		if (cfg->conectar_al_abrir) cuenta_hasta = osGetTime() + cfg->cuenta * 1000;
 	}
 	if (arranque && cfg->auto_prueba >= 10 && cfg->auto_prueba <= 17) {      // pruebas: abrir una pantalla
