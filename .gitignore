@@ -1,0 +1,15 @@
+cliente3ds/build/
+cliente3ds/*.elf
+cliente3ds/*.smdh
+cliente3ds/*.map
+__pycache__/
+host/mirezepam_host.json
+host/prueba_*.jpg
+cliente3ds/cia/*.smdh
+cliente3ds/cia/*.bnr
+dist/
+build_pc/
+host/mirezepam.ico
+host/prueba_*.png
+cliente3ds/*.3dsx
+cliente3ds/*.cia

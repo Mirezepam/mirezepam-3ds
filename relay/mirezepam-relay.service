@@ -1,0 +1,15 @@
+# Servicio systemd para dejar el relay siempre encendido en un VPS Linux.
+#   sudo cp mirezepam_relay.py /opt/mirezepam_relay.py
+#   sudo cp mirezepam-relay.service /etc/systemd/system/
+#   sudo systemctl enable --now mirezepam-relay
+[Unit]
+Description=Mirezepam relay
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/mirezepam_relay.py --puerto 47901
+Restart=always
+DynamicUser=yes
+
+[Install]
+WantedBy=multi-user.target
