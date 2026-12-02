@@ -13,7 +13,7 @@
   <img alt="Windows" src="https://img.shields.io/badge/PC-Windows%2010%20%2F%2011-3d8bd9?style=for-the-badge">
 </p>
 
-> 🎮 **Have an original Nintendo DS, DS Lite or DSi XL?** Use **[Mirezepam Lite](https://github.com/Mirezepam/mirezepam-lite)**: a smaller version for the DS that works with this same PC app (v0.8 or newer), on your home Wi-Fi.
+> 🎮 **Have an original Nintendo DS, DS Lite or DSi XL?** Use **[Mirezepam Lite](https://github.com/Mirezepam/mirezepam-lite-stream-your-PC-to-your-DS-Lite-XL)**: a smaller version for the DS that works with this same PC app (v0.8 or newer), on your home Wi-Fi.
 
 <p align="center">
   <a href="#-download">Download</a> ·
