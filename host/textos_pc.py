@@ -11,7 +11,7 @@ T = {
     "servidor": ("SERVER", "SERVIDOR", "サーバー"),
     "encendido": ("On · port {p}", "Encendido · puerto {p}", "オン・ポート {p}"),
     "apagado": ("Off", "Apagado", "オフ"),
-    "lote": ("Lot v0.6", "Lote v0.6", "ロット v0.6"),
+    "lote": ("Lot v0.7", "Lote v0.7", "ロット v0.7"),
     "caducidad": ("Exp.: never", "Cad.: nunca", "期限：なし"),
     "clave_tit": ("KEY FOR THE 3DS", "CLAVE PARA LA 3DS", "3DS用キー"),
     "clave_nota": ("Type it once on each 3DS. Dashes don't matter.",
@@ -82,22 +82,26 @@ T = {
     "mapeo": ("Mapping", "Mapeo", "割り当て"),
     "atajos": ("Shortcuts", "Atajos", "ショートカット"),
     "mapeo_tit": ("BUTTON MAPPING · GAMEPAD MODE", "MAPEO DE BOTONES · MODO MANDO", "ボタン割り当て・パッドモード"),
-    "mapeo_nota": ("L / R are the triggers LT / RT; hold ↓ + L / R for LB / RB. Circle Pad = left stick. "
-                   "C-Stick or the touch screen in Stick mode = right stick.",
-                   "L / R son los gatillos LT / RT; mantén ↓ + L / R para LB / RB. Circle Pad = stick izquierdo. "
-                   "C-Stick o la pantalla táctil en modo Stick = stick derecho.",
-                   "L/RはLT/RT、↓を押しながらL/RでLB/RB。スライドパッド＝左スティック。"
+    "mapeo_nota": ("L / R on automatic (LT · ↓LB) = triggers LT / RT, and hold ↓ + L / R for LB / RB. "
+                   "Give L or R a fixed button to turn that off. Circle Pad = left stick; C-Stick or the touch "
+                   "screen in Stick mode = right stick.",
+                   "L / R en automático (LT · ↓LB) = gatillos LT / RT, y mantén ↓ + L / R para LB / RB. "
+                   "Si le das a L o R un botón fijo, eso se desactiva. Circle Pad = stick izquierdo; C-Stick o la "
+                   "pantalla táctil en modo Stick = stick derecho.",
+                   "L/Rが自動（LT · ↓LB）のとき：L/R＝LT/RT、↓を押しながらL/RでLB/RB。"
+                   "L/Rに固定ボタンを割り当てるとこの動作は無効。スライドパッド＝左スティック、"
                    "Cスティックまたはタッチ（スティックモード）＝右スティック。"),
     "mapeo_reset": ("Reset mapping", "Restablecer mapeo", "割り当てを初期化"),
     "mapeo_ninguno": ("none", "nada", "なし"),
     "mapeo_toque": ("tap", "toque", "タップ"),
     "atajos_tit": ("MY SHORTCUTS · ON THE 3DS: MORE › ★ MINE", "MIS ATAJOS · EN LA 3DS: MÁS › ★ MÍOS",
                    "マイショートカット・3DS：その他 › ★マイ"),
-    "atajos_nota": ("Give it a name and the keys joined with +, for example ctrl+shift+t · win+d · alt+tab · f11 · volup. "
-                    "They show up on the 3DS as soon as you save.",
-                    "Ponle un nombre y las teclas unidas con +, por ejemplo ctrl+shift+t · win+d · alt+tab · f11 · volup. "
-                    "Aparecen en la 3DS en cuanto guardas.",
-                    "名前と、+でつないだキーを入力（例 ctrl+shift+t · win+d · alt+tab · f11 · volup）。保存するとすぐ3DSに表示されます。"),
+    "atajos_nota": ("Turn on the keys you want to hold (Ctrl, Shift, Alt, Win) and pick the last key with − / + "
+                    "or by clicking its name. The name is optional. They show up on the 3DS as soon as you save.",
+                    "Enciende las teclas que se mantienen (Ctrl, Shift, Alt, Win) y elige la última tecla con − / + "
+                    "o haciendo clic en su nombre. El nombre es opcional. Aparecen en la 3DS en cuanto guardas.",
+                    "押したままにするキー（Ctrl・Shift・Alt・Win）をオンにし、最後のキーを−/+または名前をクリックして選択。"
+                    "名前は省略可。保存するとすぐ3DSに表示されます。"),
     "atajo_nombre": ("Name", "Nombre", "名前"),
     "atajo_teclas": ("Keys", "Teclas", "キー"),
     "atajos_reset": ("Default shortcuts", "Atajos de fábrica", "初期ショートカット"),
@@ -110,6 +114,26 @@ T = {
     "empezar_bandeja": ("Start minimized in the tray", "Empezar minimizada en la bandeja", "トレイで最小化して開始"),
     "servidor_al_abrir": ("Turn on the server when opening", "Encender el servidor al abrir", "起動時にサーバーをオン"),
     "aviso": ("Notify when a 3DS connects", "Aviso cuando se conecta una 3DS", "3DS接続時に通知"),
+    "buscar_act": ("Check for updates when it opens", "Buscar actualizaciones al abrir", "起動時に更新を確認"),
+    "buscar_ahora": ("Check for updates", "Buscar actualizaciones", "更新を確認"),
+    "act_tit": ("Update available", "Hay una actualización", "アップデートがあります"),
+    "act_texto": ("Mirezepam v{n} is out (you have v{a}). Update now? The app closes for a moment and reopens "
+                  "by itself; your key and settings are kept.",
+                  "Ya salió Mirezepam v{n} (tienes la v{a}). ¿Actualizar ahora? La app se cierra un momento y se "
+                  "vuelve a abrir sola; tu clave y tus ajustes se conservan.",
+                  "Mirezepam v{n} が公開されました（現在 v{a}）。今すぐ更新しますか？アプリは一度閉じて自動で再起動します。"
+                  "キーと設定はそのままです。"),
+    "act_si": ("Update", "Actualizar", "更新する"),
+    "act_luego": ("Later", "Más tarde", "あとで"),
+    "act_omitir": ("Skip this one", "Omitir esta", "スキップ"),
+    "act_bajando": ("Downloading… {p}%", "Descargando… {p}%", "ダウンロード中… {p}%"),
+    "act_error": ("The update couldn't be downloaded. Try again later or get it from GitHub.",
+                  "No se pudo descargar la actualización. Prueba más tarde o bájala de GitHub.",
+                  "ダウンロードできませんでした。後でもう一度試すか、GitHubから入手してください。"),
+    "act_github": ("Open GitHub", "Abrir GitHub", "GitHubを開く"),
+    "act_al_dia": ("You have the latest version (v{v}).", "Tienes la última versión (v{v}).", "最新バージョンです（v{v}）。"),
+    "act_sin_red": ("Couldn't check for updates. Is there internet?", "No se pudo comprobar. ¿Hay internet?",
+                    "更新を確認できませんでした。インターネット接続を確認してください。"),
     "imagen_detalle": ("IMAGE (DETAIL)", "IMAGEN (DETALLE)", "画質（詳細）"),
     "calidad_max": ("Max quality", "Calidad máxima", "最大画質"),
     "fps_max": ("Max FPS", "FPS máximos", "最大FPS"),
@@ -133,9 +157,9 @@ T = {
     "seguridad_nota": ("Only a 3DS with the key can connect. Images and controls travel encrypted (ChaCha20-Poly1305).",
                        "Solo una 3DS con la clave puede conectarse. Imagen y controles viajan cifrados (ChaCha20-Poly1305).",
                        "キーを持つ3DSのみ接続可能。映像と操作は暗号化されます（ChaCha20-Poly1305）"),
-    "acerca_nota": ("Mirezepam v0.6 · fonts Pixelify Sans and DotGothic16 (SIL Open Font License).",
-                    "Mirezepam v0.6 · fuentes Pixelify Sans y DotGothic16 (licencia SIL Open Font).",
-                    "Mirezepam v0.6・フォント Pixelify Sans / DotGothic16（SIL OFL）"),
+    "acerca_nota": ("Mirezepam v0.7 · fonts Pixelify Sans and DotGothic16 (SIL Open Font License).",
+                    "Mirezepam v0.7 · fuentes Pixelify Sans y DotGothic16 (licencia SIL Open Font).",
+                    "Mirezepam v0.7・フォント Pixelify Sans / DotGothic16（SIL OFL）"),
     "valores_fabrica": ("Factory settings", "Valores de fábrica", "初期設定に戻す"),
     "guardar": ("Save", "Guardar", "保存"),
     "abrir": ("Open Mirezepam", "Abrir Mirezepam", "Mirezepamを開く"),

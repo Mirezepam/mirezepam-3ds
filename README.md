@@ -99,7 +99,7 @@ Everything is on the **[latest release page](https://github.com/Mirezepam/mireze
 4. The first time the app opens, the **Windows Firewall** asks for permission: allow it on **private networks**. Without this, the 3DS can't find your PC.
 5. A blue and white window opens, and the server **turns on by itself**. Under **KEY FOR THE 3DS** you'll see a key like `k7qm-2xpd-9hwa`. Keep the window open, or let it sit in the system tray.
 
-> **Updating:** run the new `MirezepamSetup.exe`. It closes the running app, replaces it, and keeps your key and settings, so your 3DS doesn't need to type the key again.
+> **Updating:** from v0.7 on, the PC app checks GitHub when it opens and asks **"Update available — Update?"**. Click **Update**: it downloads the new installer, closes, updates itself and reopens, keeping your key and settings, so your 3DS doesn't need to type the key again. You can turn the check off in **Advanced settings… → General**, or check by hand in **About → Check for updates**. The check only asks GitHub for the latest release; it sends nothing about your PC. You can also just run a newer `MirezepamSetup.exe` yourself.
 >
 > **Uninstalling:** go to *Windows Settings → Apps → Installed apps → Mirezepam → Uninstall*. Your key and settings stay in `%APPDATA%\Mirezepam`; delete that folder to remove them too.
 
@@ -198,21 +198,21 @@ Prefer it the other way round (L/R = bumpers, ↓ + L/R = triggers)? Turn off **
 ### Button mapping (PC app)
 
 In the PC app, open **Advanced settings… → Mapping** to change what each 3DS button does in gamepad mode.
-- **What you can remap:** A, B, X, Y, the D-Pad, START and SELECT.
+- **What you can remap:** A, B, X, Y, the D-Pad, START, SELECT, **L and R**.
 - **What you can assign:** any Xbox button, including **L3 / R3**, **Guide**, the **LT / RT** triggers, or *none*.
 - **How:** use − / + to pick a button. Changed buttons turn blue, and **Reset mapping** brings back the defaults.
 - **When it applies:** right away, even during a session.
 
-L / R keep the trigger behavior described above. If you remap ↓, holding it still works as the Shift for LB / RB.
+L and R start on **automatic** (`LT · ↓LB` / `RT · ↓RB`): the trigger behavior described above. Give L or R a fixed button (for example L → LB) and it always sends that button, with no Shift. If you remap ↓, holding it still works as the Shift for LB / RB while L / R are on automatic.
 
 ### Your own shortcuts (PC app → 3DS)
 
 In **Advanced settings… → Shortcuts**, create up to **8 shortcuts**.
-- **Each one has** a name and the keys joined with `+`, for example `ctrl+shift+t`, `win+d`, `alt+tab`, `f11`, `volup`, `win+shift+s`.
-- **Validation:** a green dot means the keys are understood; a red one means they aren't.
+- **No typing needed:** turn on the keys to hold (**Ctrl**, **Shift**, **Alt**, **Win**) and pick the last key with **− / +**, or click its name for a list (letters, numbers, F1–F12, Tab, Enter, arrows, volume…). For example Ctrl + Shift + **T**, or Win + **D**.
+- **Name:** optional. If you leave it empty, the combination is used as the name (`Ctrl+Shift+T`).
 - **On the 3DS:** they show up as soon as you **Save**, under **More › ★ Mine**. Tap one and the PC presses those keys.
 
-Supported key names: letters, numbers, `f1`–`f24`, `ctrl`, `shift`, `alt`, `win`, `esc`, `tab`, `enter`, `space`, `backspace`, `del`, `ins`, `home`, `end`, `pgup`, `pgdn`, `up`, `down`, `left`, `right`, `prtsc`, `volup`, `voldown`, `mute`, `play`, `next`, `prev`, `plus`, `minus`, `comma`, `period`, `menu`.
+In `config.json` shortcuts are stored as text (`ctrl+shift+t`), and `f13`–`f24` also work there.
 
 ### Which image dose should I use?
 
@@ -235,7 +235,7 @@ Not available on the **Old 2DS**, which has no 800 px mode: HD and Ultra.
 ### Settings on the PC
 
 The main window shows the key, whether a 3DS is connected (fps, latency, quality) and a **Disconnect 3DS** button. **Advanced settings…** has:
-- **General:** language, start in the tray.
+- **General:** language, start in the tray, check for updates when it opens.
 - **Image:** max quality, max FPS, sharpen text, show the mouse pointer, monitor.
 - **Controls:** the virtual Xbox gamepad.
 - **Mapping:** remap the 3DS buttons in gamepad mode.

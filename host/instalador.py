@@ -17,7 +17,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-VERSION = "0.6"
+VERSION = "0.7"
 NOMBRE = "Mirezepam"
 EXE = "Mirezepam.exe"
 DESINSTALADOR = "Uninstall.exe"
@@ -133,6 +133,16 @@ def lnk_menu():
     return os.path.join(carpeta_especial("programas"), NOMBRE + ".lnk")
 
 
+def arranca_con_windows():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLAVE_RUN) as k:
+            winreg.QueryValueEx(k, NOMBRE)
+            return True
+    except OSError:
+        return False
+
+
 def instalar(destino, escritorio, inicio_windows):
     import winreg
     os.makedirs(destino, exist_ok=True)
@@ -207,7 +217,8 @@ def desinstalar():
 class Asistente:
     W, H = 560, 470
 
-    def __init__(self):
+    def __init__(self, auto=False):
+        self.auto = auto                                  # --actualizar: lo lanza la app, sin preguntar nada
         self.root = tk.Tk()
         self.root.title(t("titulo"))
         self.root.resizable(False, False)
@@ -227,6 +238,7 @@ class Asistente:
         self.op = {"escritorio": True, "inicio": False, "abrir": True}
         if self.previo:
             self.op["escritorio"] = os.path.exists(lnk_escritorio())
+            self.op["inicio"] = arranca_con_windows()
         self.cv = tk.Canvas(self.root, width=self.W, height=self.H, bg=CELESTE2, highlightthickness=0)
         self.cv.pack()
         self.estado = "opciones"
@@ -234,6 +246,8 @@ class Asistente:
         x = (self.root.winfo_screenwidth() - self.W) // 2
         y = (self.root.winfo_screenheight() - self.H) // 3
         self.root.geometry(f"+{x}+{y}")
+        if self.auto:
+            self.root.after(400, self.instalar)
 
     # ---- piezas
     def pildora(self, x, y, w, h, fondo, borde=MARINO, tag=None, parte=None, fondo2=None):
@@ -343,6 +357,8 @@ class Asistente:
                 if self.op["abrir"]:
                     subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True)
                 self.estado = "listo"
+                if self.auto:
+                    self.root.after(2000, self.root.destroy)
             except Exception as e:  # noqa: BLE001 - se le ensena al usuario
                 self.estado = f"{type(e).__name__}: {e}"
             self.root.after(0, self.dibujar)
@@ -360,7 +376,7 @@ def main():
         desinstalar()
         r.destroy()
         return
-    Asistente().root.mainloop()
+    Asistente(auto="--actualizar" in sys.argv).root.mainloop()
 
 
 if __name__ == "__main__":

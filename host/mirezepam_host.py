@@ -136,9 +136,9 @@ except Exception as e:  # ViGEmBus no instalado o vgamepad ausente
 
 
 # ------------------------------------------------- remapeo y atajos ----
-# Botones de la 3DS que se pueden remapear en modo mando (L/R van aparte: gatillos con Shift)
+# Botones de la 3DS que se pueden remapear en modo mando. L/R en "AUTO" = gatillos con Shift (abajo + L/R)
 ENTRADAS = {"A": P.K_A, "B": P.K_B, "X": P.K_X, "Y": P.K_Y, "UP": P.K_DUP, "DOWN": P.K_DDOWN,
-            "LEFT": P.K_DLEFT, "RIGHT": P.K_DRIGHT, "START": P.K_START, "SELECT": None}
+            "LEFT": P.K_DLEFT, "RIGHT": P.K_DRIGHT, "START": P.K_START, "SELECT": None, "L": P.K_L, "R": P.K_R}
 if vg is not None:
     XBOX = {"A": _XB.XUSB_GAMEPAD_A, "B": _XB.XUSB_GAMEPAD_B, "X": _XB.XUSB_GAMEPAD_X, "Y": _XB.XUSB_GAMEPAD_Y,
             "LB": _XB.XUSB_GAMEPAD_LEFT_SHOULDER, "RB": _XB.XUSB_GAMEPAD_RIGHT_SHOULDER,
@@ -151,12 +151,18 @@ else:
     XBOX = {k: None for k in ("A", "B", "X", "Y", "LB", "RB", "UP", "DOWN", "LEFT", "RIGHT", "START", "BACK",
                               "L3", "R3", "GUIDE", "LT", "RT", "NONE")}
 DESTINOS = list(XBOX)                    # orden para elegir en la app del PC
+DESTINOS_LR = ["AUTO"] + DESTINOS        # L/R ademas pueden quedarse en automatico
+
+
+def destinos_de(entrada):
+    return DESTINOS_LR if entrada in ("L", "R") else DESTINOS
 
 
 def mapa_defecto(layout="etiqueta"):
     caras = {"A": "B", "B": "A", "X": "Y", "Y": "X"} if layout == "posicion" else {k: k for k in "ABXY"}
     m = dict(caras)
-    m.update({"UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START", "SELECT": "BACK"})
+    m.update({"UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START", "SELECT": "BACK",
+              "L": "AUTO", "R": "AUTO"})
     return m
 
 
@@ -169,6 +175,28 @@ _VK_NOMBRES = {
     "voldown": 0xAE, "mute": 0xAD, "play": 0xB3, "next": 0xB0, "prev": 0xB1, "plus": 0xBB, "minus": 0xBD,
     "comma": 0xBC, "period": 0xBE, "menu": 0x5D,
 }
+
+
+_NOMBRE_DE_VK = {}
+for _n, _v in _VK_NOMBRES.items():                      # el nombre mas corto de cada tecla
+    if _v not in _NOMBRE_DE_VK or len(_n) < len(_NOMBRE_DE_VK[_v]):
+        _NOMBRE_DE_VK[_v] = _n
+_NOMBRE_DE_VK.update({0x11: "ctrl", 0x2C: "prtsc", 0x08: "backspace", 0x2E: "del", 0x1B: "esc"})
+
+
+def nombre_vk(vk):
+    """Codigo de tecla de Windows -> nombre para un atajo ('t', 'f11', 'tab'...). None si no se usa."""
+    if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39:
+        return chr(vk).lower()
+    if 0x70 <= vk <= 0x87:
+        return f"f{vk - 0x6F}"
+    if 0x60 <= vk <= 0x69:                               # teclado numerico = numeros normales
+        return str(vk - 0x60)
+    if vk == 0x6B:
+        return "plus"
+    if vk == 0x6D:
+        return "minus"
+    return _NOMBRE_DE_VK.get(vk)
 
 
 def teclas_atajo(texto):
@@ -257,7 +285,7 @@ class Inyector:
 
     def destino(self, entrada):
         """Boton de Xbox para un boton de la 3DS: el remapeo del usuario o el de fabrica."""
-        if self.mapa and self.mapa.get(entrada) in XBOX:
+        if self.mapa and self.mapa.get(entrada) in destinos_de(entrada):
             return self.mapa[entrada]
         return mapa_defecto(self.layout)[entrada]
 
@@ -269,7 +297,7 @@ class Inyector:
         ahora = time.perf_counter()
         pulsados = set()                                     # nombres de botones de Xbox a pulsar
         for nombre, bit in ENTRADAS.items():
-            if nombre in ("DOWN", "SELECT"):
+            if nombre in ("DOWN", "SELECT", "L", "R"):
                 continue
             if t & bit:
                 pulsados.add(self.destino(nombre))
@@ -293,7 +321,15 @@ class Inyector:
 
         # ---- botones traseros: L/R = par base; Shift + L/R = el otro par; ZL/ZR (New 3DS) = el otro par
         gatillos_base = self.perfil_gatillos
-        for bit, (gat, hombro) in ((P.K_L, ("LT", "LB")), (P.K_R, ("RT", "RB"))):
+        for bit, lado, (gat, hombro) in ((P.K_L, "L", ("LT", "LB")), (P.K_R, "R", ("RT", "RB"))):
+            fijo = self.destino(lado)
+            if fijo != "AUTO":                                    # remapeado: siempre ese boton, sin Shift
+                if t & bit:
+                    pulsados.add(fijo)
+                    if abajo and not self._shift_usado:          # aqui abajo no es Shift: es abajo de verdad
+                        self._abajo_real = True
+                        pulsados.add(self.destino("DOWN"))
+                continue
             if t & bit:
                 if not (self._previas & bit) or bit not in self._destino_lr:
                     # se decide al apretar y se mantiene hasta soltar (no cambia a mitad de accion)
@@ -637,7 +673,10 @@ class Sesion:
 
     def _lista_atajos(self):
         lista = getattr(self.args, "atajos", None)
-        return lista if isinstance(lista, list) else ATAJOS_DEFECTO
+        if not isinstance(lista, list):
+            return ATAJOS_DEFECTO
+        # solo los que tienen teclas validas (la app guarda tambien los huecos vacios)
+        return [a for a in lista if isinstance(a, (list, tuple)) and len(a) == 2 and a[0] and teclas_atajo(str(a[1]))]
 
     def enviar_atajos(self):
         """Nombres de los atajos del usuario para los botones '★' del panel de la 3DS."""

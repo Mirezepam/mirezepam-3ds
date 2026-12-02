@@ -11,7 +11,7 @@
 #include "ui.h"
 #include "video.h"
 
-#define VERSION_TXT "v0.6"
+#define VERSION_TXT "v0.7"
 
 static Config *cfg;
 static bool es_new, puede_hd;

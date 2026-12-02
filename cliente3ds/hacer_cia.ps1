@@ -1,4 +1,4 @@
-# Compila la app y la empaqueta como mirezepam.cia (instalable con FBI en la 3DS).
+﻿# Compila la app y la empaqueta como mirezepam.cia (instalable con FBI en la 3DS).
 # Uso:  powershell -ExecutionPolicy Bypass -File cliente3ds\hacer_cia.ps1
 # Necesita devkitPro (MSYS2 en C:\msys64) y makerom + bannertool (ver $herr abajo).
 $ErrorActionPreference = "Stop"
@@ -20,7 +20,7 @@ $cia = Join-Path $aqui "cia"
 
 Write-Host "3/4 Empaquetando CIA..."
 & $makerom -f cia -o "$aqui\mirezepam.cia" -elf "$aqui\mirezepam.elf" -rsf "$cia\mirezepam.rsf" `
-    -icon "$cia\icon.smdh" -banner "$cia\banner.bnr" -exefslogo -target t -ver 2
+    -icon "$cia\icon.smdh" -banner "$cia\banner.bnr" -exefslogo -target t -ver 3
 if ($LASTEXITCODE -ne 0) { throw "makerom fallo" }
 
 $t = (Get-Item "$aqui\mirezepam.cia").Length / 1KB

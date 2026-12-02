@@ -28,11 +28,12 @@ from PIL import Image, ImageDraw
 
 import mirezepam_host as H
 import protocolo as P
+import actualizador
 import textos_pc
 import tunel
 import upnp
 
-VERSION = "0.6"
+VERSION = "0.7"
 
 # ---------------------------------------------------------------- estilo ----
 BLANCO, AZUL, AZUL_OSC, MARINO = "#ffffff", "#1e5aa8", "#123d78", "#0b2a57"
@@ -75,6 +76,7 @@ DEFECTO = {
     "cursor": True, "monitor": 1, "mando": True, "puerto": P.PUERTO_DIRECTO, "upnp": False, "relay": "",
     "layout": "etiqueta", "internet": "no", "tunel_servidor": "bore.pub",
     "mapa": {}, "atajos": [list(a) for a in H.ATAJOS_DEFECTO],
+    "buscar_act": True, "omitir_version": "",
 }
 MODOS_INTERNET = ["no", "upnp", "tunel", "relay"]
 
@@ -284,6 +286,8 @@ class App:
         if en_bandeja or self.cfg["empezar_bandeja"]:
             self.root.withdraw()
         self.root.after(600, self._sondeo)
+        if self.cfg.get("buscar_act", True):
+            self.root.after(4000, self.buscar_actualizacion)
 
     # ---- fuentes segun idioma
     def fuentes(self):
@@ -508,6 +512,29 @@ class App:
         else:
             self.salir()
 
+    # ---- actualizaciones
+    def buscar_actualizacion(self, manual=False):
+        def trabajo():
+            try:
+                info = actualizador.buscar(VERSION)
+            except Exception:
+                info = "error"
+            try:
+                self.root.after(0, lambda: self._resultado_act(info, manual))
+            except (RuntimeError, tk.TclError):
+                pass                                   # la app ya se cerro
+        threading.Thread(target=trabajo, daemon=True).start()
+
+    def _resultado_act(self, info, manual):
+        if info == "error":
+            if manual:
+                messagebox.showinfo("Mirezepam", self.t("act_sin_red"))
+        elif info is None:
+            if manual:
+                messagebox.showinfo("Mirezepam", self.t("act_al_dia", v=VERSION))
+        elif manual or self.cfg.get("omitir_version") != info["version"]:
+            DialogoActualizar(self, info)
+
     def salir(self):
         self.apagar()
         if self.bandeja:
@@ -660,12 +687,96 @@ class App:
         Configuracion(self)
 
 
+# ------------------------------------------------------ actualizar ----
+class DialogoActualizar:
+    W, H = 500, 270
+
+    def __init__(self, app, info):
+        self.app, self.info = app, info
+        self.estado, self.fraccion = "pregunta", 0.0
+        self.win = tk.Toplevel(app.root)
+        self.win.title(f"Mirezepam · {app.t('act_tit')}")
+        self.win.resizable(False, False)
+        self.win.attributes("-topmost", True)
+        try:
+            self.win.iconbitmap(os.path.join(H.DIR_CFG, "mirezepam.ico"))
+        except Exception:
+            pass
+        x = app.root.winfo_screenwidth() // 2 - self.W // 2
+        y = app.root.winfo_screenheight() // 3 - self.H // 2
+        self.win.geometry(f"{self.W}x{self.H}+{x}+{y}")
+        self.cv = Lienzo(self.win, app, width=self.W, height=self.H, bg=FONDO)
+        self.cv.pack(fill="both", expand=True)
+        self.dibujar()
+
+    def dibujar(self):
+        cv, t, a = self.cv, self.app.t, self.app
+        cv.delete("all")
+        cv._n = 0
+        for i in range(0, self.W, 40):
+            cv.create_rectangle(i, 0, i + 20, 10, fill=AZUL, outline=AZUL)
+            cv.create_rectangle(i + 20, 0, i + 40, 10, fill=AZUL_CLARO, outline=AZUL_CLARO)
+        cv.pastilla_pixel(24, 34, 3)
+        cv.create_text(90, 48, text=t("act_tit"), anchor="w", fill=AZUL_OSC, font=a.f_grande)
+        if self.estado == "pregunta":
+            cv.texto_partido(24, 86, self.W - 48, t("act_texto", n=self.info["version"], a=VERSION), TINTA, a.f_texto)
+            cv.boton(self.W - 24 - 170, self.H - 66, 170, 44, t("act_si") + "  ↓", self.actualizar, VERDE, BLANCO, VERDE_OSC)
+            cv.boton(self.W - 24 - 170 - 12 - 130, self.H - 66, 130, 44, t("act_luego"), self.win.destroy,
+                     BLANCO, AZUL_OSC, GRIS_CLARO)
+            cv.boton(24, self.H - 66, 130, 44, t("act_omitir"), self.omitir, BLANCO, GRIS, GRIS_CLARO)
+        elif self.estado == "bajando":
+            cv.create_text(self.W / 2, 120, text=t("act_bajando", p=int(self.fraccion * 100)), fill=TINTA, font=a.f_texto)
+            cv.redondeado(40, 150, self.W - 80, 26, 13, CELESTE)
+            ancho = max(26, int((self.W - 80) * self.fraccion))
+            cv.redondeado(40, 150, ancho, 26, 13, AZUL)
+        else:
+            cv.texto_partido(24, 90, self.W - 48, t("act_error"), ROJO_OSC, a.f_texto)
+            cv.boton(self.W - 24 - 170, self.H - 66, 170, 44, t("act_github"), self.abrir_github, AZUL)
+            cv.boton(24, self.H - 66, 130, 44, t("act_luego"), self.win.destroy, BLANCO, AZUL_OSC, GRIS_CLARO)
+
+    def omitir(self):
+        self.app.cfg["omitir_version"] = self.info["version"]
+        H.guardar_cfg(self.app.cfg)
+        self.win.destroy()
+
+    def abrir_github(self):
+        import webbrowser
+        webbrowser.open(actualizador.PAGINA)
+        self.win.destroy()
+
+    def actualizar(self):
+        if not getattr(sys, "frozen", False):          # desde el codigo fuente: solo se abre la pagina
+            self.abrir_github()
+            return
+        self.estado = "bajando"
+        self.dibujar()
+
+        def progreso(f):
+            self.fraccion = f
+            self.win.after(0, self.dibujar)
+
+        def trabajo():
+            try:
+                ruta = actualizador.descargar(self.info, progreso)
+            except Exception:
+                self.estado = "error"
+                self.win.after(0, self.dibujar)
+                return
+            self.win.after(0, lambda: self._instalar(ruta))
+        threading.Thread(target=trabajo, daemon=True).start()
+
+    def _instalar(self, ruta):
+        import subprocess
+        subprocess.Popen([ruta, "--actualizar"], close_fds=True)
+        self.app.salir()
+
+
 # ------------------------------------------------------ configuracion ----
 class Configuracion:
     W, H = 880, 560
     PESTANAS = ["general", "imagen_tab", "controles", "mapeo", "atajos", "red", "seguridad", "acerca"]
     ENTRADAS_MAPA = [("A", "A"), ("B", "B"), ("X", "X"), ("Y", "Y"), ("UP", "↑"), ("DOWN", "↓"),
-                     ("LEFT", "←"), ("RIGHT", "→"), ("START", "START"), ("SELECT", "SELECT")]
+                     ("LEFT", "←"), ("RIGHT", "→"), ("START", "START"), ("SELECT", "SELECT"), ("L", "L"), ("R", "R")]
     NOMBRE_XBOX = {"UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "START": "Start", "BACK": "Back",
                    "GUIDE": "Guide"}
 
@@ -691,37 +802,91 @@ class Configuracion:
             self.entradas[k] = e
         self.cfg["mapa"] = dict(self.cfg.get("mapa") or {})
         self.cfg["atajos"] = [list(a) for a in (self.cfg.get("atajos") or [])]
-        for i in range(8):                        # 8 atajos: nombre + teclas
-            for parte in ("n", "k"):
-                e = tk.Entry(self.win, relief="flat", font=app.f_texto, fg=TINTA, bg=CELESTE2, insertbackground=TINTA)
-                self.entradas[f"at_{parte}{i}"] = e
-                e.bind("<KeyRelease>", lambda ev: self._marcar_atajos())
+        for i in range(8):                        # 8 atajos: nombre escrito + teclas elegidas con botones
+            e = tk.Entry(self.win, relief="flat", font=app.f_texto, fg=TINTA, bg=CELESTE2, insertbackground=TINTA)
+            self.entradas[f"at_n{i}"] = e
         self._llenar_atajos()
         self.dibujar()
 
+    MODIFICADORES = [("ctrl", "Ctrl"), ("shift", "Shift"), ("alt", "Alt"), ("win", "Win")]
+    GRUPOS_TECLAS = [
+        ("A – Z", [chr(c) for c in range(ord("a"), ord("z") + 1)]),
+        ("0 – 9", [str(n) for n in range(10)]),
+        ("F1 – F12", [f"f{n}" for n in range(1, 13)]),
+        ("Tab · Enter · Esc…", ["tab", "enter", "esc", "space", "backspace", "del", "ins", "prtsc", "menu"]),
+        ("↑ ↓ ← → · Home…", ["up", "down", "left", "right", "home", "end", "pgup", "pgdn"]),
+        ("+ − , .", ["plus", "minus", "comma", "period"]),
+        ("♪ Media", ["volup", "voldown", "mute", "play", "next", "prev"]),
+    ]
+    TECLAS = [""] + [k for _, g in GRUPOS_TECLAS for k in g]
+
+    @staticmethod
+    def nombre_tecla(k):
+        especiales = {"": "—", "plus": "+", "minus": "−", "comma": ",", "period": ".", "up": "↑", "down": "↓",
+                      "left": "←", "right": "→", "space": "Space", "backspace": "Bksp", "pgup": "PgUp",
+                      "pgdn": "PgDn", "prtsc": "PrtSc", "volup": "Vol +", "voldown": "Vol −", "esc": "Esc"}
+        return especiales.get(k, k.upper() if len(k) <= 3 else k.capitalize())
+
+    def _combo_texto(self, i):
+        d = self._teclas[i]
+        return "+".join([m for m, _ in self.MODIFICADORES if m in d["mods"]] + ([d["tecla"]] if d["tecla"] else []))
+
     def _llenar_atajos(self):
         lista = self.cfg["atajos"]
+        self._teclas = []
         for i in range(8):
             nombre, teclas = lista[i] if i < len(lista) else ("", "")
-            for parte, valor in (("n", nombre), ("k", teclas)):
-                e = self.entradas[f"at_{parte}{i}"]
-                e.delete(0, "end")
-                e.insert(0, valor)
+            partes = [p for p in teclas.lower().replace(" ", "").split("+") if p]
+            mods = {p for p in partes if p in dict(self.MODIFICADORES)}
+            resto = [p for p in partes if p not in mods]
+            tecla = resto[-1] if resto else ""
+            if tecla and tecla not in self.TECLAS:
+                self.TECLAS = self.TECLAS + [tecla]          # p. ej. f13 escrito en una version anterior
+            self._teclas.append({"mods": mods, "tecla": tecla})
+            e = self.entradas[f"at_n{i}"]
+            e.delete(0, "end")
+            e.insert(0, nombre)
 
-    def _marcar_atajos(self):
-        """Puntito verde/rojo segun si las teclas se entienden."""
-        for i in range(8):
-            teclas = self.entradas[f"at_k{i}"].get().strip()
-            color = GRIS_CLARO if not teclas else (VERDE if H.teclas_atajo(teclas) else ROJO)
-            self.cv.itemconfigure(f"punto{i}", fill=color, outline=color)
+    def _tocar_atajo(self):
+        self._leer_entradas()
+        self.dibujar()
+
+    def _alternar_mod(self, i, mod):
+        mods = self._teclas[i]["mods"]
+        mods.symmetric_difference_update({mod})
+        self._tocar_atajo()
+
+    def _poner_tecla(self, i, tecla):
+        self._teclas[i]["tecla"] = tecla
+        self._tocar_atajo()
+
+    def _mover_tecla(self, i, d):
+        ops = self.TECLAS
+        actual = self._teclas[i]["tecla"]
+        self._poner_tecla(i, ops[(ops.index(actual) + d) % len(ops)] if actual in ops else ops[0])
+
+    def _menu_teclas(self, i, ev):
+        m = tk.Menu(self.win, tearoff=0, font=self.app.f_chico)
+        m.add_command(label="— " + self.app.t("mapeo_ninguno"), command=lambda: self._poner_tecla(i, ""))
+        for titulo, grupo in self.GRUPOS_TECLAS:
+            sub = tk.Menu(m, tearoff=0, font=self.app.f_chico)
+            for k in grupo:
+                sub.add_command(label=self.nombre_tecla(k), command=lambda k=k: self._poner_tecla(i, k))
+            m.add_cascade(label=titulo, menu=sub)
+        m.tk_popup(ev.x_root, ev.y_root)
 
     def _leer_entradas(self):
         atajos = []
-        for i in range(8):
+        for i in range(8):                       # se guardan en su sitio (huecos incluidos) para no reordenar
             nombre = self.entradas[f"at_n{i}"].get().strip()[:20]
-            teclas = self.entradas[f"at_k{i}"].get().strip().lower()
-            if nombre and H.teclas_atajo(teclas):
+            teclas = self._combo_texto(i)
+            if self._teclas[i]["tecla"] and H.teclas_atajo(teclas):
+                if not nombre:                   # sin nombre: se usa la combinacion
+                    nombre = "+".join(self.nombre_tecla(p) if p == self._teclas[i]["tecla"] else p.capitalize()
+                                      for p in teclas.split("+"))[:20]
                 atajos.append([nombre, teclas])
+            else:
+                atajos.append([nombre, ""])
         self.cfg["atajos"] = atajos
         for k, e in self.entradas.items():
             if k.startswith("at_"):
@@ -784,11 +949,11 @@ class Configuracion:
                          lambda i: self.cambiar("idioma", textos_pc.IDIOMAS[i]))
             ahora = textos_pc.NOMBRE_IDIOMA[textos_pc.idioma_windows()]
             cv.texto_partido(x + 20, 114, w - 40, t("idioma_nota", i=ahora))
-            cv.tarjeta(x, 190, w, 250, t("al_arrancar"))
+            cv.tarjeta(x, 190, w, 270, t("al_arrancar"))
             filas = [("iniciar_windows", "iniciar_windows"), ("empezar_bandeja", "empezar_bandeja"),
-                     ("servidor_al_abrir", "servidor_al_abrir"), ("aviso", "aviso")]
+                     ("servidor_al_abrir", "servidor_al_abrir"), ("aviso", "aviso"), ("buscar_act", "buscar_act")]
             for k, (clave, texto) in enumerate(filas):
-                cv.fila_interruptor(x + 20, 226 + k * 50, w - 40, t(texto), c[clave],
+                cv.fila_interruptor(x + 20, 222 + k * 46, w - 40, t(texto), c[clave],
                                     lambda clave=clave: self.cambiar(clave, not self.cfg[clave]))
         elif p == "imagen_tab":
             cv.tarjeta(x, 24, w, 416, t("imagen_detalle"))
@@ -820,8 +985,8 @@ class Configuracion:
             defecto = H.mapa_defecto(c.get("layout", "etiqueta"))
             col_w = (w - 60) // 2
             for k, (entrada, etiqueta) in enumerate(self.ENTRADAS_MAPA):
-                cx = x + 20 + (k // 5) * (col_w + 20)
-                cy = 58 + (k % 5) * 52
+                cx = x + 20 + (k // 6) * (col_w + 20)
+                cy = 56 + (k % 6) * 46
                 destino = mapa.get(entrada, defecto[entrada])
                 cambiado = entrada in mapa and mapa[entrada] != defecto[entrada]
                 cv.capsula(cx, cy, 96, 36, AZUL if cambiado else CELESTE, borde=AZUL_OSC, g=2)
@@ -829,10 +994,13 @@ class Configuracion:
                 cv.create_text(cx + 48, cy + 18, text=nombre_3ds, fill=BLANCO if cambiado else AZUL_OSC,
                                font=a.f_chico if entrada == "SELECT" else a.f_boton)
                 cv.create_text(cx + 108, cy + 18, text="→", fill=GRIS, font=a.f_boton)
-                valor = t("mapeo_ninguno") if destino == "NONE" else self.NOMBRE_XBOX.get(destino, destino)
+                if destino == "AUTO":
+                    valor = "LT · ↓LB" if entrada == "L" else "RT · ↓RB"
+                else:
+                    valor = t("mapeo_ninguno") if destino == "NONE" else self.NOMBRE_XBOX.get(destino, destino)
 
                 def mover(d, entrada=entrada, destino=destino, defecto_e=defecto[entrada]):
-                    ops = H.DESTINOS
+                    ops = H.destinos_de(entrada)
                     nuevo = ops[(ops.index(destino) + d) % len(ops)]
                     m = dict(self.cfg["mapa"])
                     if nuevo == defecto_e:
@@ -841,28 +1009,41 @@ class Configuracion:
                         m[entrada] = nuevo
                     self.cambiar("mapa", m)
                 cv.pasos(cx + 120, cy + 1, col_w - 120, 34, valor, mover)
-            cv.texto_partido(x + 20, 326, w - 40, t("mapeo_nota"))
-            cv.boton(x + 20, 412, 220, 44, t("mapeo_reset"), lambda: self.cambiar("mapa", {}), BLANCO, AZUL_OSC, GRIS_CLARO)
+            cv.texto_partido(x + 20, 336, w - 40, t("mapeo_nota"))
+            cv.boton(x + 20, 420, 220, 44, t("mapeo_reset"), lambda: self.cambiar("mapa", {}), BLANCO, AZUL_OSC, GRIS_CLARO)
         elif p == "atajos":
             cv.tarjeta(x, 24, w, 456, t("atajos_tit"))
-            cv.create_text(x + 56, 58, text=t("atajo_nombre"), anchor="w", fill=GRIS, font=a.f_chico)
-            cv.create_text(x + 290, 58, text=t("atajo_teclas"), anchor="w", fill=GRIS, font=a.f_chico)
+            cv.create_text(x + 50, 58, text=t("atajo_nombre"), anchor="w", fill=GRIS, font=a.f_chico)
+            cv.create_text(x + 206, 58, text=t("atajo_teclas"), anchor="w", fill=GRIS, font=a.f_chico)
             for i in range(8):
                 y = 72 + i * 38
-                cv.create_text(x + 32, y + 15, text=f"★{i + 1}", fill=AZUL, font=a.f_chico)
-                cv.redondeado(x + 50, y, 222, 30, 15, CELESTE2)
-                self.entradas[f"at_n{i}"].place(x=x + 64, y=y + 3, width=196, height=24)
-                cv.redondeado(x + 284, y, w - 284 - 56, 30, 15, CELESTE2)
-                self.entradas[f"at_k{i}"].place(x=x + 298, y=y + 3, width=w - 284 - 84, height=24)
-                cv.create_oval(x + w - 44, y + 8, x + w - 30, y + 22, fill=GRIS_CLARO, outline=GRIS_CLARO,
-                               tags=(f"punto{i}",))
+                d = self._teclas[i]
+                activo = bool(d["tecla"])
+                cv.create_text(x + 28, y + 15, text=f"★{i + 1}", fill=AZUL if activo else GRIS_CLARO, font=a.f_chico)
+                cv.redondeado(x + 46, y, 150, 30, 15, CELESTE2)
+                self.entradas[f"at_n{i}"].place(x=x + 58, y=y + 3, width=126, height=24)
+                for j, (mod, etiqueta) in enumerate(self.MODIFICADORES):
+                    on = mod in d["mods"]
+                    bx = x + 206 + j * 50
+                    tag = f"mod{i}_{j}"
+                    cv.capsula(bx, y + 1, 46, 28, AZUL if on else CELESTE2, borde=AZUL_OSC if on else GRIS_CLARO, g=2)
+                    cv.create_text(bx + 23, y + 15, text=etiqueta, fill=BLANCO if on else GRIS, font=a.f_chico, tags=(tag,))
+                    cv.create_rectangle(bx, y + 1, bx + 46, y + 29, fill="", outline="", tags=(tag,))
+                    cv.clic(tag, lambda i=i, mod=mod: self._alternar_mod(i, mod))
+                cv.create_text(x + 407, y + 15, text="+", fill=GRIS, font=a.f_chico)
+                kx, kw = x + 414, w - 414 - 18
+                cv.pasos(kx, y, kw, 30, self.nombre_tecla(d["tecla"]), lambda dd, i=i: self._mover_tecla(i, dd))
+                tag_c = f"tecla{i}"                    # clic en el centro: lista de teclas
+                cv.create_rectangle(kx + 38, y, kx + kw - 38, y + 30, fill="", outline="", tags=(tag_c,))
+                cv.tag_bind(tag_c, "<Button-1>", lambda ev, i=i: self._menu_teclas(i, ev))
+                cv.tag_bind(tag_c, "<Enter>", lambda ev: cv.config(cursor="hand2"))
+                cv.tag_bind(tag_c, "<Leave>", lambda ev: cv.config(cursor=""))
             cv.texto_partido(x + 20, 380, w - 40, t("atajos_nota"))
             def reset_atajos():
                 self.cfg["atajos"] = [list(a) for a in H.ATAJOS_DEFECTO]
                 self._llenar_atajos()
                 self.dibujar()
             cv.boton(x + 20, 430, 220, 40, t("atajos_reset"), reset_atajos, BLANCO, AZUL_OSC, GRIS_CLARO)
-            self._marcar_atajos()
         elif p == "red":
             cv.tarjeta(x, 24, w, 416, t("red").upper())
             cv.create_text(x + 20, 72, text=t("puerto"), anchor="w", fill=TINTA, font=a.f_texto)
@@ -889,6 +1070,8 @@ class Configuracion:
             cv.pastilla_pixel(x + 20, 56, 5)
             cv.create_text(x + 130, 80, text=f"Mirezepam {VERSION}", anchor="w", fill=AZUL_OSC, font=a.f_grande)
             cv.texto_partido(x + 20, 130, w - 40, t("acerca_nota"), TINTA, a.f_texto)
+            cv.boton(x, 272, 280, 46, t("buscar_ahora") + "  ↻", lambda: self.app.buscar_actualizacion(True),
+                     BLANCO, AZUL_OSC, GRIS_CLARO)
         cv.boton(self.W - 24 - 360, self.H - 70, 200, 46, t("valores_fabrica"), self.fabrica, BLANCO, AZUL_OSC, GRIS_CLARO)
         cv.boton(self.W - 24 - 150, self.H - 70, 150, 46, t("guardar") + "  ✓", self.guardar, AZUL)
 
