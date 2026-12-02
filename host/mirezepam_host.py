@@ -633,7 +633,8 @@ class Sesion:
         self.en_vuelo = 0
         self.cond = threading.Condition()
         self.ultimo_ack = time.time()
-        self.cod = [Codificador(), Codificador()]   # que trozos viajan, por pantalla
+        # que trozos viajan, por pantalla. Sin recortes hasta que el cliente diga que los entiende (M_CONFIG)
+        self.cod = [Codificador(recortes=False), Codificador(recortes=False)]
         self.recortes = False           # la 3DS entiende recortes (lo dice en M_CONFIG)
         self.saturacion = 0.0           # 0..1: cuanto tiempo la 3DS no da abasto (media movil)
         self.ligero = False             # Ultra saturado: lo que se mueve va ligero (con histeresis)
@@ -659,6 +660,8 @@ class Sesion:
         self.ancho_top = 400            # 800 = modo HD (pantalla de arriba en 800x240)
         self.ultra = False              # modo Ultra (HD + color completo + calidad 95)
         self.es_new = False
+        self.ds = False                 # Mirezepam Lite: Nintendo DS (256x192 sin rotar, panel siempre abajo)
+        self.alto_top = 240
         self.region = None              # zona del escritorio que se ve con zoom (x, y, w, h)
         self.t_estado = 0.0
 
@@ -711,6 +714,8 @@ class Sesion:
             vista = f"{nombre} {ZOOM_TXT[e['zoom']]}"
         else:
             vista = NOMBRE_VISTA[e["vista"]].split(" ")[0]
+        if self.ds:
+            vista = ZOOM_TXT[e["zoom"]]
         q = f"Q{e['calidad']}{'a' if e['auto'] else ''}"
         txt = f"{modo} · {vista} · {q} · {int(self.lat_ms)}ms"
         if not forzar and txt == self.ultimo_estado:
@@ -771,8 +776,8 @@ class Sesion:
         """Ajustes de la 3DS (Antes de conectar / Ajustes): imagen, idioma y controles."""
         e = self.estado
         self.idioma = min(idioma, 2)
-        self.ancho_top = 800 if ancho >= 800 else 400
-        self.ultra = bool(flags & P.CFG_ULTRA) and self.ancho_top > 400
+        self.ancho_top = 256 if self.ds else 800 if ancho >= 800 else 400
+        self.ultra = bool(flags & P.CFG_ULTRA) and self.ancho_top > 400 and not self.ds
         self.recortes = bool(flags & P.CFG_RECORTES)
         self.cursor_local = bool(flags & P.CFG_CURSOR)
         for c in self.cod:
@@ -789,10 +794,11 @@ class Sesion:
         e["zoom"] = min(zoom, len(ZOOMS) - 1)
         self.region = None
         self.iny.configurar(bool(flags & P.CFG_MANDO), bool(flags & P.CFG_NINTENDO), bool(flags & P.CFG_GATILLOS))
-        self.ui.update(imagen="ULTRA" if self.ultra else "HD" if self.ancho_top > 400 else "400",
+        self.ui.update(imagen="DS" if self.ds else "ULTRA" if self.ultra else "HD" if self.ancho_top > 400 else "400",
                        modo="mando" if not self.iny.escritorio else "raton")
         self._refrescar()
-        self.mensaje(self.t("ultra" if self.ultra else "hd" if self.ancho_top > 400 else "estable"), 2)
+        if not self.ds:
+            self.mensaje(self.t("ultra" if self.ultra else "hd" if self.ancho_top > 400 else "estable"), 2)
 
     def _comando(self, cmd):
         e = self.estado
@@ -930,7 +936,11 @@ class Sesion:
         rect_full = (mx, my, mw, mh)
         panel = e["abajo"] == "panel"
         solo = e["abajo"] == "solo"
-        if solo:
+        if self.ds:
+            e["abajo"] = "panel"
+            panel, solo = True, False
+            r_top, r_bot = self._region_zoom(mon, cur, 4, 3), rect_full
+        elif solo:
             # solo abajo: la pantalla de arriba no se captura, ni escala ni codifica (CPU y Wi-Fi libres)
             r_top, r_bot = None, self._region_zoom(mon, cur, 4, 3)
         elif panel:
@@ -947,7 +957,7 @@ class Sesion:
         else:
             r_top = r_bot = rect_full
         self._r_top = r_top
-        top = None if solo else self._escalar(full, mon, r_top, (self.ancho_top, 240), None if self.cursor_local else cur)
+        top = None if solo else self._escalar(full, mon, r_top, (self.ancho_top, self.alto_top), None if self.cursor_local else cur)
         bot = None if panel else self._escalar(full, mon, r_bot, (320, 240), cur)
         self.iny.rect_tactil = None if panel else r_bot
         texto, hasta = self.osd
@@ -970,10 +980,11 @@ class Sesion:
             dc.fontmode = "1"
             dc.text((6, 4 - caja[1]), texto, fill=(255, 230, 80), font=self.fuente)
             capa = capa.resize((capa.width * 2, capa.height), Image.NEAREST)
-            top.paste(capa, (0, 240 - capa.height))
+            top.paste(capa, (0, top.height - capa.height))
         else:
-            d.rectangle((0, 240 - alto - 10, caja[2] + 6, 240), fill=(0, 0, 0))
-            d.text((6, 240 - alto - 6 - caja[1]), texto, fill=(255, 230, 80), font=self.fuente)
+            h = top.height
+            d.rectangle((0, h - alto - 10, caja[2] + 6, h), fill=(0, 0, 0))
+            d.text((6, h - alto - 6 - caja[1]), texto, fill=(255, 230, 80), font=self.fuente)
 
     def _region_zoom(self, mon, cur, prop_w=5, prop_h=3):
         """Zona visible con zoom. Solo se mueve cuando el cursor se acerca al borde
@@ -1006,7 +1017,7 @@ class Sesion:
         img = full.crop((x, y, x + w, y + h)) if (x, y, w, h) != (0, 0) + full.size else full
         # Lanczos: mas nitido que bilineal para texto; el costo es del PC, no de la 3DS
         img = img.resize(tam, Image.LANCZOS, reducing_gap=3.0)
-        if tam[0] > 400 and w > tam[0] and not getattr(self.args, "sin_realce", False):
+        if (tam[0] > 400 or self.ds) and w > tam[0] and not getattr(self.args, "sin_realce", False):
             fuerza = 95 if self.ultra else 60
             img = img.filter(ImageFilter.UnsharpMask(radius=0.8, percent=fuerza, threshold=2 if self.ultra else 3))
         if cur is None or getattr(self.args, "sin_cursor", False):
@@ -1034,8 +1045,8 @@ class Sesion:
             r = self._r_top
             pos = (-32768, 0)
             if r is not None and self.estado["abajo"] != "solo" and not getattr(self.args, "sin_cursor", False):
-                x, y = self._pos_en(pos_cursor(), r, (self.ancho_top, 240))
-                if -40 < x < self.ancho_top and -40 < y < 240:
+                x, y = self._pos_en(pos_cursor(), r, (self.ancho_top, self.alto_top))
+                if -40 < x < self.ancho_top and -40 < y < self.alto_top:
                     pos = (x, y)
             if pos != ultimo:
                 try:
@@ -1102,7 +1113,7 @@ class Sesion:
 
                 (q, sub), (q_obj, sub_obj) = self._calidades()
                 refinar = self.en_vuelo == 0          # hay hueco: reenviar lo pendiente con calidad buena
-                presupuesto = (64 if self.es_new else 32) * 1024   # refinar sin frenar los controles
+                presupuesto = (12 if self.ds else 64 if self.es_new else 32) * 1024   # refinar sin frenar los controles
                 top, bot = self._componer(sct)
                 bandas = []
                 for pant, img in ((0, top), (1, bot)):
@@ -1138,7 +1149,9 @@ class Sesion:
                 self._imprimir_stats()
                 # Old 3DS en HD: maximo 20 fps para que le quede CPU para el tactil y los botones
                 fps = min(self.args.fps, self.fps_cliente)
-                if not self.es_new and self.ancho_top > 400:
+                if self.ds:
+                    fps = min(fps, 15)                   # la DS no decodifica mas; asi le queda CPU al tactil
+                elif not self.es_new and self.ancho_top > 400:
                     fps = min(fps, 20)
                 # pedir la captura siguiente ~32 ms antes de necesitarla: llega fresca y a tiempo
                 espera = 1.0 / fps - (time.perf_counter() - t0)
@@ -1212,6 +1225,7 @@ class Servidor:
             if hola[0] != P.M_HELLO_C:
                 return
             es_new = len(hola) > 2 and hola[2] == 1
+            es_ds = len(hola) > 2 and hola[2] == 2       # Mirezepam Lite (Nintendo DS / DS Lite / DSi)
             canal.enviar(bytes([P.M_HELLO_H, P.VERSION]) + socket.gethostname().encode()[:32])
             if len(hola) < 2 or hola[1] != P.VERSION:
                 print(f"[!] {origen}: la app de la 3DS es de otra version ({hola[1] if len(hola) > 1 else '?'}, "
@@ -1220,9 +1234,10 @@ class Servidor:
                 return
             sock.settimeout(None)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            print(f"[+] 3DS conectada desde {origen} ({'New' if es_new else 'Old'} 3DS)")
+            modelo = "Nintendo DS" if es_ds else "New 3DS" if es_new else "Old 3DS"
+            print(f"[+] {modelo} conectada desde {origen}")
             self.ui.clear()
-            self.ui.update(conectado=True, origen=origen, modelo="New 3DS" if es_new else "Old 3DS",
+            self.ui.update(conectado=True, origen=origen, modelo=modelo,
                            fps=0, kbs=0, lat=0, calidad=self.estado["calidad"], imagen="400", modo="raton")
             self.al_evento("conectada", self.ui["modelo"])
             self.estado["abajo"] = "panel"
@@ -1230,6 +1245,9 @@ class Servidor:
                 self.estado["vista"] = "espejo"
             ses = Sesion(canal, self.args, self.iny, self.estado, self.ui)
             ses.es_new = es_new
+            if es_ds:
+                ses.ds, ses.ancho_top, ses.alto_top = True, 256, 192
+                ses.cod = [Codificador(False, rotar=False, ancho=256), Codificador(False, rotar=False, ancho=256)]
             self.sesion = ses
             ses.correr()
             print("\n[-] Sesion cerrada")

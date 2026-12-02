@@ -33,8 +33,10 @@ def _jpeg(img, calidad, submuestreo):
 class Codificador:
     """Una pantalla. codificar() devuelve [(fila, filas, x0, ancho, jpeg)]."""
 
-    def __init__(self, recortes=True):
+    def __init__(self, recortes=True, rotar=True, ancho=ANCHO):
         self.recortes = recortes        # False: siempre bandas de ancho completo (3DS antigua)
+        self.rotar = rotar              # 3DS: imagen rotada; DS (Mirezepam Lite): tal cual, filas de 256
+        self.ancho = ancho
         self.prev = None                # ultima imagen rotada enviada (Image)
         self.prev_bytes = None
         self.pendiente = {}             # banda -> (x0, x1) mandado por debajo de la calidad objetivo
@@ -51,8 +53,8 @@ class Codificador:
         """{banda: (x0, x1)} de lo que cambio respecto a lo ultimo enviado."""
         n = rot.height // ALTO_BANDA
         if self.prev is None or self.prev.size != rot.size:
-            return {k: (0, ANCHO) for k in range(n)}
-        tb = ALTO_BANDA * ANCHO * 3
+            return {k: (0, self.ancho) for k in range(n)}
+        tb = ALTO_BANDA * self.ancho * 3
         viejo = self.prev_bytes
         cambios = {}
         dif = None
@@ -60,24 +62,23 @@ class Codificador:
             if crudo[k * tb:(k + 1) * tb] == viejo[k * tb:(k + 1) * tb]:
                 continue
             if not self.recortes:
-                cambios[k] = (0, ANCHO)
+                cambios[k] = (0, self.ancho)
                 continue
             if dif is None:
                 dif = ImageChops.difference(rot, self.prev)
-            caja = dif.crop((0, k * ALTO_BANDA, ANCHO, (k + 1) * ALTO_BANDA)).getbbox()
+            caja = dif.crop((0, k * ALTO_BANDA, self.ancho, (k + 1) * ALTO_BANDA)).getbbox()
             if caja:
                 cambios[k] = (caja[0], caja[2])
         return cambios
 
     def _alinear(self, x0, x1):
         if not self.recortes:
-            return 0, ANCHO
+            return 0, self.ancho
         x0 = x0 // GRANO * GRANO
-        x1 = min(ANCHO, -(-x1 // GRANO) * GRANO)
+        x1 = min(self.ancho, -(-x1 // GRANO) * GRANO)
         return x0, x1
 
-    @staticmethod
-    def _tramos(zonas):
+    def _tramos(self, zonas):
         """Junta bandas vecinas (huecos de 1) en un solo JPEG: cada JPEG lleva ~300 B de cabecera.
         zonas: {banda: (x0, x1)} -> [(a, b, x0, x1)]"""
         claves = sorted(zonas)
@@ -93,7 +94,7 @@ class Codificador:
                 union = (min(x0, nx0), max(x1, nx1))
                 area_union = (claves[j] - a + 1) * (union[1] - union[0])
                 area_sep = (b - a + 1) * (x1 - x0) + (nx1 - nx0)
-                if area_union > area_sep * 1.6 + 2 * ANCHO:
+                if area_union > area_sep * 1.6 + 2 * self.ancho:
                     break
                 b = claves[j]
                 x0, x1 = union
@@ -119,7 +120,7 @@ class Codificador:
         if img is self._ult_img and self.prev is not None:
             rot, cambios = self.prev, {}            # el host no recompuso nada: ni rotar ni comparar
         else:
-            rot = img.transpose(Image.Transpose.ROTATE_270)
+            rot = img.transpose(Image.Transpose.ROTATE_270) if self.rotar else img
             crudo = rot.tobytes()
             cambios = {} if crudo == self.prev_bytes else self._cambios(rot, crudo)
             self.prev, self.prev_bytes = rot, crudo

@@ -17,7 +17,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-VERSION = "0.7"
+VERSION = "0.8"
 NOMBRE = "Mirezepam"
 EXE = "Mirezepam.exe"
 DESINSTALADOR = "Uninstall.exe"
